@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Perestroika</title>
+<link rel="icon" href="images/perestroika_32.png">
+<link rel="stylesheet" href="page.css?v=__VERSION__">
+</head>
+<body>
+<div class="shell" id="shell" hidden>
+  <header class="bar">
+    <div class="brand"><img src="images/perestroika_32.png" width="28" height="28" alt=""><span class="wordmark">Perestroika</span><span class="badge stamp beta-badge" data-i18n="about.beta" hidden></span></div>
+    <nav class="tabs" aria-label="Main">
+      <button class="nav" type="button" data-screen="containers" data-i18n="nav.containers"></button>
+      <button class="nav" type="button" data-screen="settings" data-i18n="nav.settings"></button>
+      <button class="nav" type="button" data-screen="diagnostics" data-i18n="nav.diagnostics"></button>
+      <button class="nav" type="button" data-screen="help" data-i18n="nav.help"></button>
+      <button class="nav" type="button" data-screen="about" data-i18n="nav.about"></button>
+    </nav>
+  </header>
+
+  <main class="content">
+    <section class="screen" id="screen-containers">
+      <div class="head">
+        <label class="search"><span class="sr" data-i18n="list.search"></span><input id="search" type="search" data-i18n-placeholder="list.search"></label>
+        <button class="btn soft" id="select-all" type="button" data-i18n="list.selectAll"></button>
+        <button class="btn soft" id="show-packages" type="button" aria-pressed="false" data-i18n="list.showPackages"></button>
+        <div class="segments views" id="view" role="group" data-i18n-label="list.view">
+          <button type="button" data-value="list"><span class="glyph list" aria-hidden="true"></span><span data-i18n="list.viewList"></span></button>
+          <button type="button" data-value="grid"><span class="glyph grid" aria-hidden="true"></span><span data-i18n="list.viewGrid"></span></button>
+          <button type="button" data-value="details"><span class="glyph details" aria-hidden="true"></span><span data-i18n="list.viewDetails"></span></button>
+        </div>
+      </div>
+      <div class="message" id="docker-message" hidden>
+        <h3 id="docker-title"></h3>
+        <p id="docker-text"></p>
+        <div class="row"><button class="btn soft" id="open-center" type="button" data-i18n="docker.openCenter" hidden></button><button class="btn soft" id="docker-retry" type="button" data-i18n="docker.check"></button></div>
+      </div>
+      <p class="none" id="loading" data-i18n="list.loading"></p>
+      <p class="none" id="no-results" data-i18n="list.noResults" hidden></p>
+      <ul class="rows containers" id="list"></ul>
+    </section>
+
+    <section class="screen narrow" id="screen-settings" hidden>
+      <h1 data-i18n="nav.settings"></h1>
+      <div class="panel">
+        <div class="line"><span data-i18n="settings.theme"></span>
+          <div class="segments" id="theme" role="group" data-i18n-label="settings.theme">
+            <button type="button" data-value="auto" data-i18n="settings.auto"></button>
+            <button type="button" data-value="light" data-i18n="settings.light"></button>
+            <button type="button" data-value="dark" data-i18n="settings.dark"></button>
+          </div>
+        </div>
+        <div class="line"><span data-i18n="settings.language"></span>
+          <select class="select" id="language" data-i18n-label="settings.language"></select>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="line"><span><span data-i18n="options.hide"></span><small data-i18n="settings.hideHint"></small></span>
+          <button class="switch" id="set-hide" type="button" role="switch" data-i18n-label="options.hide"><span></span></button>
+        </div>
+        <div class="line"><span><span data-i18n="options.relative"></span><small data-i18n="settings.relativeHint"></small></span>
+          <button class="switch" id="set-relative" type="button" role="switch" data-i18n-label="options.relative"><span></span></button>
+        </div>
+        <div class="line"><span><span data-i18n="settings.folder"></span><small id="set-folder-text"></small></span>
+          <button class="btn soft" id="set-folder" type="button" data-i18n="settings.choose"></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen narrow" id="screen-diagnostics" hidden>
+      <h1 data-i18n="nav.diagnostics"></h1>
+      <div class="panel" id="checks"></div>
+      <div class="row"><button class="btn soft" id="recheck" type="button" data-i18n="diag.recheck"></button><button class="btn soft" id="copy-report" type="button" data-i18n="diag.copy"></button></div>
+      <p class="hint" data-i18n="diag.privacy"></p>
+    </section>
+
+    <section class="screen narrow" id="screen-help" hidden>
+      <h1 data-i18n="nav.help"></h1>
+      <div class="panel prose">
+        <h2 data-i18n="help.q1"></h2><p data-i18n="help.a1"></p>
+        <h2 data-i18n="help.q2"></h2><p data-i18n="help.a2"></p>
+        <h2 data-i18n="help.q3"></h2><p data-i18n="help.a3"></p>
+        <h2 data-i18n="help.q4"></h2><p data-i18n="help.a4"></p>
+        <h2 data-i18n="help.q5"></h2><p data-i18n="help.a5"></p>
+      </div>
+      <div class="contact"><p class="hint" data-i18n="help.bug"></p><a class="btn soft report-link" target="_blank" rel="noopener" data-i18n="about.report"></a></div>
+    </section>
+
+    <section class="screen narrow about" id="screen-about" hidden>
+      <img src="images/perestroika_256.png" width="96" height="96" alt="">
+      <h1>Perestroika <span class="badge stamp beta-badge" data-i18n="about.beta" hidden></span></h1>
+      <p id="version"></p>
+      <p class="hint" data-i18n="about.text"></p>
+      <p class="hint">Morcatt Labs</p>
+      <a class="btn soft report-link" target="_blank" rel="noopener" data-i18n="about.report"></a>
+    </section>
+  </main>
+
+  <div class="save-bar actions" id="actions" hidden>
+    <span class="unsaved" id="selected-count"></span>
+    <div class="segments" id="mode" role="group" data-i18n-label="actions.mode">
+      <button type="button" data-value="each" data-i18n="actions.each"></button>
+      <button type="button" data-value="one" data-i18n="actions.one"></button>
+    </div>
+    <button class="btn soft" id="preview" type="button" data-i18n="actions.preview"></button>
+    <button class="btn soft" id="download" type="button" data-i18n="actions.download"></button>
+    <button class="btn save" id="save" type="button" data-i18n="actions.save"></button>
+  </div>
+  <div class="status" id="status" role="status" hidden><span id="status-text"></span><button id="status-action" type="button" hidden></button></div>
+</div>
+
+<dialog class="sheet wide" id="preview-sheet">
+  <div class="sheet-head">
+    <h2 class="grow" id="preview-title"></h2>
+    <select class="select" id="preview-file" data-i18n-label="preview.file" hidden></select>
+    <button class="close" type="button" data-close data-i18n-label="common.close">×</button>
+  </div>
+  <div class="segments" id="preview-source" role="group" hidden>
+    <button type="button" data-value="rebuilt" data-i18n="preview.rebuilt"></button>
+    <button type="button" data-value="original" data-i18n="preview.original"></button>
+  </div>
+  <div class="row wrap options-row" id="preview-options">
+    <label class="check"><input type="checkbox" id="opt-hide"><span data-i18n="options.hide"></span></label>
+    <label class="check" id="opt-values-line"><input type="checkbox" id="opt-values"><span data-i18n="options.values"></span></label>
+    <label class="check"><input type="checkbox" id="opt-relative"><span data-i18n="options.relative"></span></label>
+  </div>
+  <p class="hint" id="preview-original-note" data-i18n="preview.originalNote" hidden></p>
+  <pre class="code" id="code" tabindex="0"></pre>
+  <div id="env-box" hidden><h3 class="file-label">.env</h3><pre class="code small" id="env-code" tabindex="0"></pre></div>
+  <div class="foot">
+    <button class="btn soft" id="preview-copy" type="button" data-i18n="preview.copy"></button>
+    <span class="grow"></span>
+    <button class="btn soft" id="preview-download" type="button" data-i18n="actions.download"></button>
+    <button class="btn primary" id="preview-save" type="button" data-i18n="actions.save"></button>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="save-sheet">
+  <div class="sheet-head">
+    <h2 class="grow" id="save-title" data-i18n="save.title"></h2>
+    <button class="close" type="button" data-close data-i18n-label="common.close">×</button>
+  </div>
+  <p id="save-text"></p>
+  <div class="crumbs" id="fs-path"></div>
+  <ul class="rows" id="fs-list"></ul>
+  <div class="message" id="conflict" hidden>
+    <h3 data-i18n="save.conflictTitle"></h3>
+    <p id="conflict-text"></p>
+    <div class="row">
+      <button class="btn soft" id="conflict-replace" type="button" data-i18n="save.replace"></button>
+      <button class="btn soft" id="conflict-keep" type="button" data-i18n="save.keepBoth"></button>
+      <button class="btn soft" type="button" data-close data-i18n="common.cancel"></button>
+    </div>
+  </div>
+  <p class="hint" id="save-progress"></p>
+  <div class="foot" id="save-foot">
+    <span class="grow"></span>
+    <button class="btn soft" type="button" data-close data-i18n="common.cancel"></button>
+    <button class="btn primary" id="save-here" type="button"></button>
+  </div>
+</dialog>
+
+<div class="blocked" id="blocked" hidden>
+  <h2 id="blocked-title"></h2>
+  <p id="blocked-text"></p>
+</div>
+
+<script src="text/en.js?v=__VERSION__"></script>
+<script src="app.js?v=__VERSION__"></script>
+</body>
+</html>
