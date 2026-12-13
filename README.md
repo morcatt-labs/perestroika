@@ -5,7 +5,7 @@
 <p align="center"><strong>A docker-compose.yml for every container on your Synology NAS.</strong><br>Even for the ones you made by hand in Container Manager.</p>
 
 <p align="center">
-  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0005.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_1-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 1"></a>
+  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.2/Perestroika-1.0.0-0006.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_2-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 2"></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@ DSM warns that the package isn't from Synology. It does that for every package t
 
 ### Manual install
 
-1. Download [`Perestroika-1.0.0-0005.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0005.spk).
+1. Download [`Perestroika-1.0.0-0006.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.2/Perestroika-1.0.0-0006.spk).
 2. In DSM, open **Package Center → Manual Install**, choose the file and finish the install.
 
 ## Use it
