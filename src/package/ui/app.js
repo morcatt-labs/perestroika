@@ -452,6 +452,7 @@
     $("save-text").textContent = purpose === "default" ? t("save.chooseText") : t(mode === "one" && selected.size > 1 ? "save.textOne" : "save.textEach");
     $("save-here").textContent = purpose === "default" ? t("save.useFolder") : t("save.here");
     $("conflict").hidden = true;
+    $("save-sheet").classList.remove("asking");
     $("save-foot").hidden = false;
     $("save-progress").textContent = "";
     $("save-sheet").showModal();
@@ -552,19 +553,45 @@
     else await writeFiles("new");
   }
 
+  // The files already there, each with a box: ticked ones are replaced, the rest get a copy next to them.
   function showConflicts() {
-    $("conflict-text").textContent = t("save.conflictText", { files: saving.conflicts.map((file) => file.path).join(", ") });
+    $("conflict-title").textContent = t("save.conflictTitle", { n: saving.conflicts.length });
+    $("conflict-list").replaceChildren(...saving.conflicts.map((file, index) => {
+      const box = el("input", { type: "checkbox" });
+      box.dataset.index = String(index);
+      box.addEventListener("change", countConflicts);
+      return el("li", {}, [el("label", {}, [box, el("span", { className: "path", textContent: file.path })])]);
+    }));
+    $("conflict-all").checked = false;
+    countConflicts();
     $("conflict").hidden = false;
+    $("save-sheet").classList.add("asking");
     $("save-foot").hidden = true;
     $("save-progress").textContent = "";
+  }
+
+  function tickedConflicts() {
+    return Array.from($("conflict-list").querySelectorAll("input:checked")).map((box) => saving.conflicts[Number(box.dataset.index)]);
+  }
+
+  function countConflicts() {
+    const ticked = tickedConflicts().length;
+    const total = saving.conflicts.length;
+    $("conflict-all").checked = ticked === total;
+    $("conflict-all").indeterminate = ticked > 0 && ticked < total;
+    $("conflict-count").textContent = t("save.selectedCount", { n: ticked, total: total });
+    $("conflict-replace").textContent = t("save.replaceSelected", { n: ticked });
+    $("conflict-replace").disabled = ticked === 0;
   }
 
   // how: "new" writes only files that aren't there, "replace" overwrites them, "keep" writes copies next to them.
   async function writeFiles(how) {
     $("conflict").hidden = true;
+    $("save-sheet").classList.remove("asking");
     $("save-foot").hidden = false;
     $("save-here").disabled = true;
     const clash = new Set(saving.conflicts);
+    const replace = new Set(how === "replace" ? tickedConflicts() : []);
     let done = 0;
     for (const file of saving.files) {
       if (saving.cancelled) {
@@ -574,8 +601,9 @@
       $("save-progress").textContent = t("save.saving", { n: done + 1, total: saving.files.length });
       const place = placeOf(file);
       let name = place.name;
-      if (how === "keep" && clash.has(file)) name = name === ".env" ? ".env.perestroika" : name.replace(/\.yml$/, ".perestroika.yml");
-      const result = await upload(place.folder, name, file.text, how === "replace");
+      const copy = clash.has(file) && !replace.has(file);
+      if (copy) name = name === ".env" ? ".env.perestroika" : name.replace(/\.yml$/, ".perestroika.yml");
+      const result = await upload(place.folder, name, file.text, replace.has(file));
       if (result === "exists") {
         // Appeared after the check: ask again rather than skip it quietly.
         saving.conflicts = [file];
@@ -696,6 +724,10 @@
 
     $("save-here").addEventListener("click", saveHere);
     $("conflict-replace").addEventListener("click", () => writeFiles("replace"));
+    $("conflict-all").addEventListener("change", () => {
+      $("conflict-list").querySelectorAll("input").forEach((box) => { box.checked = $("conflict-all").checked; });
+      countConflicts();
+    });
     $("conflict-keep").addEventListener("click", () => writeFiles("keep"));
     // Closing the dialog (Cancel, ×, Esc) stops a save between two files.
     $("save-sheet").addEventListener("close", () => { if (saving && saving.busy) saving.cancelled = true; });

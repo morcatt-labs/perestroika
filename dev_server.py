@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Local UI preview: the real perestroika_core API, with DSM simulated from fixtures.py.
 
-http://localhost:8767/index.html. /dev/docker/<running|stopped|missing|changed> and /dev/auth/<ok|session|not_admin> switch DSM's state.
+http://localhost:8767/index.html. /dev/docker/<running|stopped|missing|changed> and /dev/auth/<ok|session|not_admin> switch DSM's state;
+/dev/many/<n> repeats every model container n times.
 Files saved "on the NAS" stay in memory; /dev/files lists them.
 """
 import atexit
+import copy
 import email.parser
 import email.policy
 import http.server
@@ -72,7 +74,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        global DOCKER, AUTH
+        global DOCKER, AUTH, CONTAINERS
         url = urllib.parse.urlsplit(self.path)
         if url.path.startswith("/dev/"):
             parts = url.path.split("/")
@@ -80,6 +82,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 DOCKER = parts[3]
             elif parts[2] == "auth":
                 AUTH = parts[3]
+            elif parts[2] == "many":
+                # /dev/many/<n>: n copies of every model container, to see how a long list behaves.
+                CONTAINERS = [dict(copy.deepcopy(item), name="%s-%02d" % (item["name"], n)) for n in range(1, int(parts[3]) + 1) for item in fixtures.containers()]
+                for item in CONTAINERS:
+                    item["profile"]["name"] = item["name"]
+                    item["details"]["Name"] = "/" + item["name"]
             elif parts[2] == "files":
                 return self.send_json({path: len(text) for path, text in sorted(FILES.items())})
             return self.send_json({"ok": True})

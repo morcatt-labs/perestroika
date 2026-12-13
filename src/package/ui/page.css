@@ -130,6 +130,24 @@ input::placeholder { color: var(--muted); }
 .message h3 { margin-bottom: 6px; font-size: 18px; }
 .message p { margin: 0; color: var(--muted); }
 .message .row { justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+/* Already-there files: a short scrolling checklist, so 100 containers still fit. */
+.message.conflict { text-align: left; display: flex; flex-direction: column; gap: 10px; }
+.message.conflict .row { justify-content: flex-start; margin-top: 6px; }
+.conflict-all { padding: 6px 10px; border-bottom: 2px solid var(--rule); font-weight: 600; }
+:root[data-theme="dark"] .conflict-all { border-bottom-color: var(--line); }
+#save-sheet.asking #fs-path, #save-sheet.asking #fs-list, #save-sheet.asking #save-text { display: none; }
+.message.conflict { padding: 16px 18px; }
+.message.conflict h3, .message.conflict p { margin: 0; }
+#conflict-list { max-height: min(34vh, 260px); overflow: auto; border: 1px solid var(--line); background: var(--raised); }
+#conflict-list li > label { min-height: 34px; padding: 3px 10px; }
+.conflict-list .path { font: 12.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+/* Keep both is the safe choice; replacing loses the old file, so it is red; Cancel stays quiet. */
+.btn.solid { background: var(--text); color: var(--bg); border-color: var(--text); box-shadow: var(--shadow); }
+.btn.solid:hover:not(:disabled) { background: var(--text); filter: brightness(1.15); }
+.btn.destructive { background: var(--stopped); color: var(--on-state); border-color: var(--rule); box-shadow: var(--shadow); }
+.btn.destructive:hover:not(:disabled) { background: var(--stopped); filter: brightness(1.1); }
+.btn.destructive:disabled { box-shadow: none; }
+.btn.ghost, :root[data-theme="dark"] .btn.ghost { border-color: transparent; background: none; text-decoration: underline; text-underline-offset: 4px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .check input, .rows input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
 .rows { display: flex; flex-direction: column; max-height: min(46vh, 420px); overflow: auto; }

@@ -146,13 +146,16 @@
   <p id="save-text"></p>
   <div class="crumbs" id="fs-path"></div>
   <ul class="rows" id="fs-list"></ul>
-  <div class="message" id="conflict" hidden>
-    <h3 data-i18n="save.conflictTitle"></h3>
-    <p id="conflict-text"></p>
+  <div class="message conflict" id="conflict" hidden>
+    <h3 id="conflict-title"></h3>
+    <p data-i18n="save.conflictHint"></p>
+    <label class="check conflict-all"><input type="checkbox" id="conflict-all"><span data-i18n="save.selectAll"></span><span class="grow"></span><span class="hint" id="conflict-count"></span></label>
+    <ul class="rows conflict-list" id="conflict-list"></ul>
     <div class="row">
-      <button class="btn soft" id="conflict-replace" type="button" data-i18n="save.replace"></button>
-      <button class="btn soft" id="conflict-keep" type="button" data-i18n="save.keepBoth"></button>
-      <button class="btn soft" type="button" data-close data-i18n="common.cancel"></button>
+      <button class="btn ghost" type="button" data-close data-i18n="common.cancel"></button>
+      <span class="grow"></span>
+      <button class="btn solid" id="conflict-keep" type="button" data-i18n="save.keepBoth"></button>
+      <button class="btn destructive" id="conflict-replace" type="button"></button>
     </div>
   </div>
   <p class="hint" id="save-progress"></p>
