@@ -242,11 +242,12 @@ class SettingsTest(unittest.TestCase):
 
     def test_defaults_and_changes(self):
         self.assertEqual(core.load_settings(self.paths), core.DEFAULT_SETTINGS)
-        state = core.save_settings(self.paths, {"settings": {"theme": "dark", "language": "ro", "hide_secrets": False, "folder": "/docker/backup", "bogus": 1}})
+        state = core.save_settings(self.paths, {"settings": {"theme": "dark", "language": "ro", "hide_secrets": False, "include_values": True, "folder": "/docker/backup", "bogus": 1}})
         self.assertEqual(state["settings"]["theme"], "dark")
         self.assertEqual(state["settings"]["folder"], "/docker/backup")
         self.assertNotIn("bogus", core.load_settings(self.paths))
         self.assertIs(core.load_settings(self.paths)["hide_secrets"], False)
+        self.assertIs(core.load_settings(self.paths)["include_values"], True)
 
     def test_bad_folder_and_damaged_file(self):
         for folder in ("docker", "/", "/docker/../etc", "/docker/"):

@@ -5,7 +5,7 @@
 <p align="center"><strong>A docker-compose.yml for every container on your Synology NAS.</strong><br>Even for the ones you made by hand in Container Manager.</p>
 
 <p align="center">
-  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0004.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_1-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 1"></a>
+  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0005.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_1-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 1"></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@ DSM warns that the package isn't from Synology. It does that for every package t
 
 ### Manual install
 
-1. Download [`Perestroika-1.0.0-0004.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0004.spk).
+1. Download [`Perestroika-1.0.0-0005.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0005.spk).
 2. In DSM, open **Package Center → Manual Install**, choose the file and finish the install.
 
 ## Use it
@@ -72,7 +72,7 @@ Containers started with docker compose are marked **Made with compose**, whether
 
 ## Passwords and keys
 
-**Hide secrets** is on by default. Passwords, tokens and keys are replaced with `${NAME}` in the compose file and listed in a separate `.env` file next to it. This covers variables, command arguments, labels and addresses like `redis://:password@host`. The `.env` file has empty values unless you turn on **Put their values in .env**. Keep that file private.
+**Hide secrets** is on by default. Passwords, tokens and keys are replaced with `${NAME}` in the compose file and listed in a separate `.env` file next to it. This covers variables, command arguments, labels and addresses like `redis://:password@host`. The `.env` file has empty values unless you turn on **Put their values in .env**, in Settings or just for one preview. Keep that file private.
 
 ## What isn't in the file
 

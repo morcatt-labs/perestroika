@@ -312,7 +312,7 @@
     return (await api("compose", {
       containers: list, images: used, networks: networks, names: names, texts: fileTexts(),
       date: new Date().toISOString().slice(0, 10), version: state.version || VERSION,
-      options: Object.assign({ hide_secrets: state.settings.hide_secrets !== false, relative: !!state.settings.relative, folder: state.settings.folder, combined: mode === "one" }, options || {}),
+      options: Object.assign({ hide_secrets: state.settings.hide_secrets !== false, include_values: state.settings.hide_secrets !== false && !!state.settings.include_values, relative: !!state.settings.relative, folder: state.settings.folder, combined: mode === "one" }, options || {}),
     })).files;
   }
 
@@ -357,9 +357,9 @@
 
   async function openPreview() {
     if (!selected.size) return;
-    preview = { hide: state.settings.hide_secrets !== false, values: false, relative: !!state.settings.relative, index: 0, source: "rebuilt", files: [], original: {} };
+    preview = { hide: state.settings.hide_secrets !== false, values: state.settings.hide_secrets !== false && !!state.settings.include_values, relative: !!state.settings.relative, index: 0, source: "rebuilt", files: [], original: {} };
     $("opt-hide").checked = preview.hide;
-    $("opt-values").checked = false;
+    $("opt-values").checked = preview.values;
     $("opt-relative").checked = preview.relative;
     $("preview-sheet").showModal();
     await refreshPreview();
@@ -645,6 +645,9 @@
     select.value = state.settings.language || "auto";
     $("set-hide").setAttribute("aria-checked", String(state.settings.hide_secrets !== false));
     $("set-relative").setAttribute("aria-checked", String(!!state.settings.relative));
+    // Values only go somewhere when secrets are moved to .env.
+    $("set-values-line").hidden = state.settings.hide_secrets === false;
+    $("set-values").setAttribute("aria-checked", String(!!state.settings.include_values));
     $("set-folder-text").textContent = state.settings.folder || "";
   }
 
@@ -744,6 +747,7 @@
     $("language").addEventListener("change", () => saveSettings({ language: $("language").value }));
     $("set-hide").addEventListener("click", () => saveSettings({ hide_secrets: state.settings.hide_secrets === false }));
     $("set-relative").addEventListener("click", () => saveSettings({ relative: !state.settings.relative }));
+    $("set-values").addEventListener("click", () => saveSettings({ include_values: !state.settings.include_values }));
     $("set-folder").addEventListener("click", () => openFolderPicker("default"));
     $("recheck").addEventListener("click", runDiagnostics);
     $("copy-report").addEventListener("click", () => {
