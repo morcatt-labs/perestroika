@@ -293,7 +293,8 @@
 
   function renderActions() {
     const count = selected.size;
-    $("actions").hidden = count === 0;
+    // The bar belongs to the Containers screen; a change made in Settings redraws the list but must not bring it up there.
+    $("actions").hidden = count === 0 || $("screen-containers").hidden;
     $("selected-count").textContent = t("actions.selected", { n: count });
     $("mode").hidden = count < 2;
     $("mode").querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.value === mode)));
@@ -343,6 +344,8 @@
         const data = await api("zip", { files: filesToWrite(files) });
         const bytes = Uint8Array.from(atob(data.zip), (c) => c.charCodeAt(0));
         saveBlob(new Blob([bytes], { type: "application/zip" }), "perestroika-" + date + ".zip");
+        // Say why a zip came down when only one compose file was asked for.
+        if (files.length === 1 || mode === "one") { showStatus(t("status.downloadedZip")); return; }
       }
       showStatus(t("status.downloaded"));
     } catch (error) {
