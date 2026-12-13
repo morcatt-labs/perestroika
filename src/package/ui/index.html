@@ -27,6 +27,17 @@
         <label class="search"><span class="sr" data-i18n="list.search"></span><input id="search" type="search" data-i18n-placeholder="list.search"></label>
         <button class="btn soft" id="select-all" type="button" data-i18n="list.selectAll"></button>
         <button class="btn soft" id="show-packages" type="button" aria-pressed="false" data-i18n="list.showPackages"></button>
+        <div class="segments" id="filter" role="group" data-i18n-label="list.filter">
+          <button type="button" data-value="all" data-i18n="list.filterAll"></button>
+          <button type="button" data-value="running" data-i18n="list.filterRunning"></button>
+          <button type="button" data-value="stopped" data-i18n="list.filterStopped"></button>
+        </div>
+        <label class="sort"><span data-i18n="list.sort"></span>
+          <select class="select" id="sort">
+            <option value="name" data-i18n="list.sortName"></option>
+            <option value="newest" data-i18n="list.sortNewest"></option>
+            <option value="image" data-i18n="list.sortImage"></option>
+          </select></label>
         <div class="segments views" id="view" role="group" data-i18n-label="list.view">
           <button type="button" data-value="list"><span class="glyph list" aria-hidden="true"></span><span data-i18n="list.viewList"></span></button>
           <button type="button" data-value="grid"><span class="glyph grid" aria-hidden="true"></span><span data-i18n="list.viewGrid"></span></button>
@@ -124,6 +135,7 @@
   <div class="segments" id="preview-source" role="group" hidden>
     <button type="button" data-value="rebuilt" data-i18n="preview.rebuilt"></button>
     <button type="button" data-value="original" data-i18n="preview.original"></button>
+    <button type="button" data-value="diff" data-i18n="preview.diff"></button>
   </div>
   <div class="row wrap options-row" id="preview-options">
     <label class="check"><input type="checkbox" id="opt-hide"><span data-i18n="options.hide"></span></label>
@@ -131,6 +143,7 @@
     <label class="check"><input type="checkbox" id="opt-relative"><span data-i18n="options.relative"></span></label>
   </div>
   <p class="hint" id="preview-original-note" data-i18n="preview.originalNote" hidden></p>
+  <p class="hint" id="preview-diff-note" data-i18n="preview.diffHint" hidden></p>
   <pre class="code" id="code" tabindex="0"></pre>
   <div id="env-box" hidden><h3 class="file-label">.env</h3><pre class="code small" id="env-code" tabindex="0"></pre></div>
   <div class="foot">

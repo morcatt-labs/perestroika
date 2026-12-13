@@ -122,7 +122,11 @@ IMAGES = {
 
 # The compose file a stack already has, as File Station returns it.
 STACK_FILES = {
-    "/docker/stacks/paperless/compose.yaml": "name: paperless\nservices:\n  webserver:\n    image: ghcr.io/paperless-ngx/paperless-ngx:2.13\n    env_file: .env\n",
+    "/docker/stacks/paperless/compose.yaml": (
+        "name: paperless\nservices:\n  webserver:\n    image: ghcr.io/paperless-ngx/paperless-ngx:2.13\n    container_name: paperless\n"
+        "    restart: unless-stopped\n    ports:\n      - 10.19.88.1:8010:8000\n    volumes:\n      - ./data:/usr/src/paperless/data\n"
+        "      - ./media:/usr/src/paperless/media\n    env_file: .env\n    networks:\n      - home_net\n"
+        "  db:\n    image: postgres:16-alpine\n    container_name: paperless-db\n"),
 }
 
 

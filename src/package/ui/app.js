@@ -225,10 +225,21 @@
 
   function visible() {
     const query = $("search").value.trim().toLowerCase();
-    return containers.filter((item) => {
+    const show = state.settings.filter || "all";
+    const rows = containers.filter((item) => {
       const fact = facts[item.name] || {};
       if (fact.package && !showPackages) return false;
+      if (show !== "all" && !!fact.running !== (show === "running")) return false;
       return !query || item.name.toLowerCase().includes(query) || String(fact.image || "").toLowerCase().includes(query);
+    });
+    const sort = state.settings.sort || "name";
+    const key = (item) => {
+      const fact = facts[item.name] || {};
+      return sort === "newest" ? String(fact.created || "") : sort === "image" ? String(fact.image || imageOf(item) || "").toLowerCase() : "";
+    };
+    return rows.sort((a, b) => {
+      const order = sort === "newest" ? key(b).localeCompare(key(a)) : key(a).localeCompare(key(b));
+      return order || a.name.localeCompare(b.name);
     });
   }
 
@@ -251,6 +262,8 @@
     const view = state.settings.view || "list";
     $("list").className = "rows containers view-" + view;
     $("view").querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.value === view)));
+    $("filter").querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.value === (state.settings.filter || "all"))));
+    $("sort").value = state.settings.sort || "name";
     const head = view === "details" && rows.length ? [el("li", { className: "table-head" }, [el("span", { className: "box" }),
       ...["details.container", "details.state", "details.ports", "details.network", "details.folders", "details.restart", "details.created"].map((key) => el("span", { textContent: t(key) }))])] : [];
     $("list").replaceChildren(...head, ...rows.map((item) => {
@@ -391,9 +404,11 @@
     $("preview-source").hidden = !original;
     if (!original) preview.source = "rebuilt";
     $("preview-source").querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.value === preview.source)));
-    const showingOriginal = preview.source === "original";
+    const source = preview.source;
+    const showingOriginal = source !== "rebuilt";
     $("preview-options").hidden = showingOriginal;
-    $("preview-original-note").hidden = !showingOriginal;
+    $("preview-original-note").hidden = source !== "original";
+    $("preview-diff-note").hidden = source !== "diff";
     $("preview-download").hidden = $("preview-save").hidden = showingOriginal;
     if (showingOriginal) {
       $("env-box").hidden = true;
@@ -401,15 +416,68 @@
         $("code").textContent = t("list.loading");
         preview.original[original] = await readNasFile(original);
       }
-      if (preview.source !== "original") return;
+      if (preview.source !== source) return;
       const text = preview.original[original];
       if (text === null) $("code").textContent = t("preview.originalFailed", { file: original });
-      else paintYaml($("code"), text);
+      else if (source === "original") paintYaml($("code"), text);
+      else paintDiff($("code"), text, file.compose, fact.project.service || file.container);
       return;
     }
     paintYaml($("code"), file.compose);
     $("env-box").hidden = !file.env;
     if (file.env) paintYaml($("env-code"), file.env);
+  }
+
+  // One service's lines from a compose file: what sits under "services:" -> "<name>:", without comments, blanks or quotes.
+  function serviceLines(text, name) {
+    const lines = text.split("\n");
+    const indent = (line) => line.length - line.trimStart().length;
+    const top = lines.findIndex((line) => /^services:\s*(#.*)?$/.test(line));
+    if (top < 0) return null;
+    let start = -1;
+    let depth = -1;
+    for (let i = top + 1; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line.trim() || line.trim().startsWith("#")) continue;
+      if (indent(line) === 0) break;
+      if (depth < 0) depth = indent(line);
+      if (indent(line) === depth && line.trim().replace(/^["']|["']?:.*$/g, "") === name) { start = i; break; }
+    }
+    if (start < 0) return null;
+    const out = [];
+    for (let i = start + 1; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line.trim() || line.trim().startsWith("#")) continue;
+      if (indent(line) <= depth) break;
+      out.push(line.replace(/\s+#.*$/, "").replace(/"([^"]*)"|'([^']*)'/g, "$1$2").trimEnd().slice(depth));
+    }
+    return out;
+  }
+
+  // The original service next to the rebuilt one, line by line: "-" only in the original, "+" only in Perestroika's.
+  function paintDiff(box, originalText, rebuiltText, service) {
+    const before = serviceLines(originalText, service);
+    const rebuiltName = (rebuiltText.match(/^services:\s*\n\s+["']?([^"':\s]+)/m) || [])[1] || service;
+    const after = serviceLines(rebuiltText, rebuiltName) || [];
+    if (!before) { box.textContent = t("preview.diffNoService", { name: service }); return; }
+    const n = before.length;
+    const m = after.length;
+    const same = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i -= 1) {
+      for (let j = m - 1; j >= 0; j -= 1) {
+        same[i][j] = before[i] === after[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
+      }
+    }
+    const rows = [];
+    let i = 0;
+    let j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && before[i] === after[j]) { rows.push([" ", before[i]]); i += 1; j += 1; }
+      else if (j < m && (i >= n || same[i][j + 1] >= same[i + 1][j])) { rows.push(["+", after[j]]); j += 1; }
+      else { rows.push(["-", before[i]]); i += 1; }
+    }
+    if (rows.every((row) => row[0] === " ")) { box.textContent = t("preview.diffSame"); return; }
+    box.replaceChildren(...rows.map(([mark, line]) => el("span", { className: mark === "+" ? "add" : mark === "-" ? "del" : "same", textContent: mark + " " + line })));
   }
 
   // Comments, keys and values in their own colour; built from text nodes, never from markup.
@@ -744,6 +812,16 @@
       renderList();
       saveSettings({ view: button.dataset.value });
     }));
+    $("filter").querySelectorAll("button").forEach((button) => button.addEventListener("click", () => {
+      state.settings.filter = button.dataset.value;
+      renderList();
+      saveSettings({ filter: button.dataset.value });
+    }));
+    $("sort").addEventListener("change", () => {
+      state.settings.sort = $("sort").value;
+      renderList();
+      saveSettings({ sort: $("sort").value });
+    });
     $("language").addEventListener("change", () => saveSettings({ language: $("language").value }));
     $("set-hide").addEventListener("click", () => saveSettings({ hide_secrets: state.settings.hide_secrets === false }));
     $("set-relative").addEventListener("click", () => saveSettings({ relative: !state.settings.relative }));

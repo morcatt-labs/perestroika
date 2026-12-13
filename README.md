@@ -5,7 +5,7 @@
 <p align="center"><strong>A docker-compose.yml for every container on your Synology NAS.</strong><br>Even for the ones you made by hand in Container Manager.</p>
 
 <p align="center">
-  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.2/Perestroika-1.0.0-0006.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_2-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 2"></a>
+  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.3/Perestroika-1.0.0-0007.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_3-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 3"></a>
 </p>
 
 <p align="center">
@@ -36,13 +36,13 @@ DSM warns that the package isn't from Synology. It does that for every package t
 
 ### Manual install
 
-1. Download [`Perestroika-1.0.0-0006.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.2/Perestroika-1.0.0-0006.spk).
+1. Download [`Perestroika-1.0.0-0007.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.3/Perestroika-1.0.0-0007.spk).
 2. In DSM, open **Package Center → Manual Install**, choose the file and finish the install.
 
 ## Use it
 
 1. Open **Perestroika** from the main menu.
-2. Tick the containers you want.
+2. Tick the containers you want. **Running** and **Stopped** narrow the list, and you can sort it by name, by image or with the newest first.
 3. Choose **Preview** to read the files, **Download** to get them on your computer, or **Save to NAS** to write them to a folder on the NAS. If some files are already there, Perestroika lists them before writing anything: tick the ones to replace, and the rest are saved next to the old ones as `docker-compose.perestroika.yml`.
 
 Each container gets its own folder with a `docker-compose.yml`. Choose **One file for all** to put several containers in one file, for example an app and its database.
@@ -68,7 +68,7 @@ Each container gets its own folder with a `docker-compose.yml`. Choose **One fil
 - Ports, folders, named volumes, devices, environment variables, network, restart policy, memory and CPU limits, capabilities, health check and labels.
 - Notes at the top of the file for anything you need to do first on the other NAS, such as creating a network or a volume.
 
-Containers started with docker compose are marked **Made with compose**, whether you started them from the terminal or from a Container Manager project. Container Manager lists only the projects it created itself. Preview can show you the original compose file next to the one Perestroika rebuilds.
+Containers started with docker compose are marked **Made with compose**, whether you started them from the terminal or from a Container Manager project. Container Manager lists only the projects it created itself. Preview can show you the original compose file, and **Differences** shows line by line what the original has that the running container doesn't, and the other way round.
 
 ## Passwords and keys
 

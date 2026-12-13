@@ -13,8 +13,10 @@ import zipfile
 
 PACKAGE = "Perestroika"
 LANGUAGES = ("auto", "en", "ro", "cs", "da", "de", "es", "fr", "hu", "it", "ja", "ko", "nb", "nl", "pl", "pt-BR", "pt-PT", "ru", "sv", "th", "tr", "zh-Hans", "zh-Hant")
-DEFAULT_SETTINGS = {"language": "auto", "theme": "auto", "view": "list", "hide_secrets": True, "include_values": False, "relative": False, "folder": "/docker", "welcomed": False}
+DEFAULT_SETTINGS = {"language": "auto", "theme": "auto", "view": "list", "filter": "all", "sort": "name", "hide_secrets": True, "include_values": False, "relative": False, "folder": "/docker", "welcomed": False}
 VIEWS = ("list", "grid", "details")
+FILTERS = ("all", "running", "stopped")
+SORTS = ("name", "newest", "image")
 MAX_FOLDER = 1024
 MAX_FILES = 2000
 MAX_ZIP_BYTES = 32 * 1024 * 1024
@@ -103,6 +105,10 @@ def save_settings(paths, payload):
         settings["theme"] = raw["theme"]
     if raw.get("view") in VIEWS:
         settings["view"] = raw["view"]
+    if raw.get("filter") in FILTERS:
+        settings["filter"] = raw["filter"]
+    if raw.get("sort") in SORTS:
+        settings["sort"] = raw["sort"]
     for key in ("hide_secrets", "include_values", "relative"):
         if isinstance(raw.get(key), bool):
             settings[key] = raw[key]

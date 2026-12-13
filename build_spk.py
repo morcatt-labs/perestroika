@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-VERSION = "1.0.0-0006"
+VERSION = "1.0.0-0007"
 # Until 1.0.0 is final: "Beta" in Package Center, in the DSM menu and in the app.
 BETA = True
 NAME = "Perestroika Beta" if BETA else "Perestroika"

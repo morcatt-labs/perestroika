@@ -249,6 +249,12 @@ class SettingsTest(unittest.TestCase):
         self.assertIs(core.load_settings(self.paths)["hide_secrets"], False)
         self.assertIs(core.load_settings(self.paths)["include_values"], True)
 
+    def test_filter_and_sort_are_kept_and_checked(self):
+        core.save_settings(self.paths, {"settings": {"filter": "stopped", "sort": "newest"}})
+        core.save_settings(self.paths, {"settings": {"filter": "everything", "sort": "size"}})
+        saved = core.load_settings(self.paths)
+        self.assertEqual((saved["filter"], saved["sort"]), ("stopped", "newest"))
+
     def test_bad_folder_and_damaged_file(self):
         for folder in ("docker", "/", "/docker/../etc", "/docker/"):
             with self.assertRaises(core.ApiError):
