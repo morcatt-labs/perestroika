@@ -344,6 +344,14 @@ class TextTest(unittest.TestCase):
                 # {name} is filled in by the page; ${NAME} is shown as written.
                 self.assertEqual(set(re.findall(r"(?<!\$)\{\w+\}", value)), set(re.findall(r"(?<!\$)\{\w+\}", texts["en"][key])), code + " " + key)
 
+    def test_every_language_has_its_text(self):
+        texts = self.load_texts()
+        self.assertEqual(set(texts), set(core.LANGUAGES) - {"auto"})
+        names = re.search(r"LANGUAGE_NAMES = (\{.*?\});", (ROOT / "src" / "package" / "ui" / "app.js").read_text(encoding="utf-8")).group(1)
+        self.assertEqual(set(re.findall(r'"?([\w-]+)"?:', names)), set(texts))
+        for path in (ROOT / "src" / "package" / "ui" / "text").glob("*.js"):
+            self.assertNotIn("\u2014", path.read_text(encoding="utf-8"), path.name)
+
     def test_file_notes_match_the_core(self):
         english = self.load_texts()["en"]
         for key, value in core.DEFAULT_TEXTS.items():

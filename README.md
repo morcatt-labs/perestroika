@@ -84,7 +84,7 @@ Containers started with docker compose are marked **Made with compose**, whether
 - Perestroika only reads. It doesn't change containers, Docker or DSM. It writes files only where you choose.
 - Only administrators can open it.
 - It needs Python 3 (`/usr/bin/python3`), which DSM 7.4 includes, and Container Manager.
-- The interface is in English and Romanian for now. More languages are coming before the stable release.
+- The interface is in every language DSM offers, plus Romanian. It follows DSM's language unless you pick one in Settings.
 - Paths can be written relative to the compose file, as `./config`, so a folder can move with its file. Turn it on in **Settings**.
 
 ## Build from source

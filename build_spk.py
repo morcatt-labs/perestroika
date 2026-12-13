@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-VERSION = "1.0.0-0005"
+VERSION = "1.0.0-0006"
 # Until 1.0.0 is final: "Beta" in Package Center, in the DSM menu and in the app.
 BETA = True
 NAME = "Perestroika Beta" if BETA else "Perestroika"
@@ -24,8 +24,28 @@ INFO = {
     "version": VERSION,
     "os_min_ver": "7.0-40000",
     "displayname": NAME,
-    "description": "A docker-compose.yml for every container on your NAS, even the ones you made in Container Manager's window. Pick containers, preview the files, download them or save them in a folder on the NAS. Passwords and keys can go to a separate .env file, folders can be written relative to the file, and notes say what to do first on another NAS. It only reads: your containers aren't changed.",
-    "description_rum": "Un docker-compose.yml pentru fiecare container de pe NAS, chiar și pentru cele făcute din fereastra Container Manager. Alegi containerele, vezi fișierele, le descarci sau le salvezi într-un folder de pe NAS. Parolele și cheile pot merge într-un fișier .env separat, folderele se pot scrie relativ la fișier, iar notele spun ce trebuie făcut întâi pe alt NAS. Doar citește: containerele nu sunt schimbate.",
+    "description": "Perestroika writes a docker-compose.yml for any container on your NAS, including the ones created in Container Manager. It only reads, so your containers stay as they are.",
+    "description_rum": "Perestroika scrie un docker-compose.yml pentru orice container de pe NAS, inclusiv pentru cele create în Container Manager. Doar citește, așa că containerele rămân neschimbate.",
+    "description_chs": "Perestroika 可为 NAS 上的任何容器生成 docker-compose.yml，包括在 Container Manager 中创建的容器。它只读取信息，因此您的容器保持原样。",
+    "description_cht": "Perestroika 可為 NAS 上的任何容器產生 docker-compose.yml，包括在 Container Manager 中建立的容器。它只會讀取資訊，因此您的容器會維持原樣。",
+    "description_csy": "Perestroika vytvoří soubor docker-compose.yml pro libovolný kontejner na vašem NAS, včetně těch vytvořených v Container Manageru. Pouze čte, takže vaše kontejnery zůstanou beze změny.",
+    "description_dan": "Perestroika skriver en docker-compose.yml til enhver container på din NAS, også dem, der er oprettet i Container Manager. Den læser kun, så dine containere forbliver, som de er.",
+    "description_fre": "Perestroika crée un docker-compose.yml pour chaque conteneur de votre NAS, y compris ceux créés dans Container Manager. Il se contente de lire, vos conteneurs restent donc tels quels.",
+    "description_ger": "Perestroika schreibt eine docker-compose.yml für jeden Container auf deinem NAS, auch für die in Container Manager erstellten. Es liest nur, deine Container bleiben also unverändert.",
+    "description_hun": "A Perestroika docker-compose.yml fájlt készít a NAS bármelyik konténeréhez, a Container Managerben létrehozottakhoz is. Csak olvas, így a konténereid változatlanok maradnak.",
+    "description_ita": "Perestroika scrive un docker-compose.yml per ogni container del tuo NAS, compresi quelli creati in Container Manager. Legge soltanto, quindi i tuoi container restano come sono.",
+    "description_jpn": "Perestroika は、NAS 上のあらゆるコンテナの docker-compose.yml を作成します。Container Manager で作成したコンテナも対象です。読み取りのみを行うため、コンテナはそのまま変わりません。",
+    "description_krn": "Perestroika는 Container Manager에서 만든 컨테이너를 포함해 NAS의 모든 컨테이너에 대한 docker-compose.yml을 만듭니다. 읽기만 하므로 컨테이너는 그대로 유지됩니다.",
+    "description_nld": "Perestroika schrijft een docker-compose.yml voor elke container op je NAS, ook voor de containers die in Container Manager zijn gemaakt. Het leest alleen, dus je containers blijven zoals ze zijn.",
+    "description_nor": "Perestroika skriver en docker-compose.yml for hvilken som helst container på NAS-en din, også dem som er opprettet i Container Manager. Den bare leser, så containerne dine forblir som de er.",
+    "description_plk": "Perestroika tworzy plik docker-compose.yml dla dowolnego kontenera na Twoim serwerze NAS, także dla tych utworzonych w Container Manager. Tylko odczytuje dane, więc Twoje kontenery pozostają bez zmian.",
+    "description_ptb": "O Perestroika gera um docker-compose.yml para qualquer contêiner do seu NAS, incluindo os criados no Container Manager. Ele só lê, então seus contêineres continuam como estão.",
+    "description_ptg": "O Perestroika gera um docker-compose.yml para qualquer contentor do seu NAS, incluindo os criados no Container Manager. Apenas lê, por isso os seus contentores ficam como estão.",
+    "description_rus": "Perestroika создаёт docker-compose.yml для любого контейнера на вашем NAS, в том числе для созданных в Container Manager. Она только читает данные, поэтому ваши контейнеры остаются без изменений.",
+    "description_spn": "Perestroika escribe un docker-compose.yml para cualquier contenedor de tu NAS, incluidos los creados en Container Manager. Solo lee, así que tus contenedores se quedan como están.",
+    "description_sve": "Perestroika skriver en docker-compose.yml för varje behållare på din NAS, även de som har skapats i Container Manager. Det läser bara, så dina behållare förblir som de är.",
+    "description_tha": "Perestroika สร้างไฟล์ docker-compose.yml ให้กับทุกคอนเทนเนอร์บน NAS ของคุณ รวมถึงคอนเทนเนอร์ที่สร้างใน Container Manager โดยจะอ่านข้อมูลเท่านั้น คอนเทนเนอร์ของคุณจึงไม่เปลี่ยนแปลง",
+    "description_trk": "Perestroika, Container Manager'da oluşturulanlar dahil NAS'ınızdaki her kapsayıcı için bir docker-compose.yml yazar. Yalnızca okuma yapar, bu yüzden kapsayıcılarınız olduğu gibi kalır.",
     "arch": "noarch",
     "maintainer": "Morcatt Labs",
     "maintainer_url": "https://github.com/morcatt-labs/perestroika",

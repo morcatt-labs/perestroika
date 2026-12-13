@@ -6,9 +6,9 @@
   const TEXT = window.PERESTROIKA_TEXT;
   const REPORT_URL = "https://github.com/morcatt-labs/perestroika/issues/new";
   const WORKERS = 6;
-  // DSM's language codes. A language shows once its translation exists; until then English does.
+  // DSM's language codes, mapped to the text files in text/.
   const DSM_LANGUAGES = { enu: "en", chs: "zh-Hans", cht: "zh-Hant", csy: "cs", dan: "da", fre: "fr", ger: "de", hun: "hu", ita: "it", jpn: "ja", krn: "ko", nld: "nl", nor: "nb", plk: "pl", ptb: "pt-BR", ptg: "pt-PT", rus: "ru", spn: "es", sve: "sv", tha: "th", trk: "tr" };
-  const LANGUAGE_NAMES = { en: "English", ro: "Română" };
+  const LANGUAGE_NAMES = { en: "English", ro: "Română", "zh-Hans": "简体中文", "zh-Hant": "繁體中文", cs: "Čeština", da: "Dansk", fr: "Français", de: "Deutsch", hu: "Magyar", it: "Italiano", ja: "日本語", ko: "한국어", nl: "Nederlands", nb: "Norsk", pl: "Polski", "pt-BR": "Português (Brasil)", "pt-PT": "Português (Portugal)", ru: "Русский", es: "Español", sv: "Svenska", th: "ไทย", tr: "Türkçe" };
   // File Station: a file that is already there.
   const FILE_EXISTS = 414;
 
