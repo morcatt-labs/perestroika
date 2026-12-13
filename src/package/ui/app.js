@@ -181,11 +181,16 @@
       const read = new Array(list.length);
       await pool(list, async (item, index) => {
         const merged = Object.assign({}, item);
-        try {
-          const detail = await webapi({ api: "SYNO.Docker.Container", version: "1", method: "get", name: item.name });
-          merged.profile = detail.profile || {};
-          merged.details = detail.details || {};
-        } catch (ignored) { /* the list data stays */ }
+        // DSM sometimes drops one of many requests made at once, so each container gets three tries.
+        for (let attempt = 1; attempt <= 3 && !merged.details; attempt += 1) {
+          try {
+            const detail = await webapi({ api: "SYNO.Docker.Container", version: "1", method: "get", name: item.name });
+            merged.profile = detail.profile || {};
+            merged.details = detail.details || {};
+          } catch (ignored) {
+            await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
+          }
+        }
         read[index] = merged;
       });
       containers = read;
@@ -253,11 +258,17 @@
       const box = el("input", { type: "checkbox", checked: selected.has(item.name) });
       box.setAttribute("aria-label", item.name);
       box.addEventListener("change", () => { if (box.checked) selected.add(item.name); else selected.delete(item.name); renderActions(); box.closest("label").classList.toggle("on", box.checked); });
-      const meta = el("span", { className: "meta" }, [badge(t(fact.running ? "badge.running" : "badge.stopped"))]);
+      const stateBadge = () => badge(t(fact.running ? "badge.running" : "badge.stopped"), fact.running ? "running" : "stopped");
+      const meta = el("span", { className: "meta" }, [stateBadge()]);
       if (fact.secrets) meta.append(badge(t("badge.secrets"), "warn"));
       if (view !== "details") (fact.networks || []).forEach((name) => meta.append(badge(t("badge.network", { name: name }), "info")));
-      if (fact.project) meta.append(badge(t("badge.project", { name: fact.project.name }), "info"));
+      if (fact.project) {
+        const mark = badge(t("badge.project", { name: fact.project.name }), "info");
+        mark.title = t("badge.projectHint", { file: (fact.project.files || []).join(", ") });
+        meta.append(mark);
+      }
       if (fact.untagged) meta.append(badge(t("badge.untagged"), "warn"));
+      if (fact.unread) meta.append(badge(t("badge.unread"), "warn"));
       if (fact.package) meta.append(badge(t("badge.package")));
       const name = el("span", { className: "grow" }, [el("b", { textContent: item.name }), el("span", { className: "image", textContent: fact.image || imageOf(item) })]);
       if (view !== "details") {
@@ -269,7 +280,7 @@
       name.append(meta);
       const cell = (text, label) => el("span", { className: "cell", textContent: text || t("details.none"), title: label });
       return el("li", {}, [el("label", { className: selected.has(item.name) ? "on" : "" }, [box, name,
-        el("span", { className: "cell" }, [badge(t(fact.running ? "badge.running" : "badge.stopped"), fact.running ? "ok" : "")]),
+        el("span", { className: "cell" }, [stateBadge()]),
         cell((fact.ports || []).join("\n"), t("details.ports")),
         cell(fact.network === "container" ? t("details.shared") : fact.network, t("details.network")),
         cell(fact.mounts ? String(fact.mounts) : "", t("details.folders")),
@@ -436,7 +447,7 @@
 
   // options: what the preview showed (secrets, relative paths); empty means the settings.
   function openFolderPicker(purpose, options) {
-    saving = { purpose: purpose, options: options || {}, folder: state.settings.folder || "", files: null, conflicts: [] };
+    saving = { purpose: purpose, options: options || {}, folder: state.settings.folder || "", files: null, conflicts: [], busy: false, cancelled: false };
     $("save-title").textContent = purpose === "default" ? t("save.chooseTitle") : t("save.title");
     $("save-text").textContent = purpose === "default" ? t("save.chooseText") : t(mode === "one" && selected.size > 1 ? "save.textOne" : "save.textEach");
     $("save-here").textContent = purpose === "default" ? t("save.useFolder") : t("save.here");
@@ -479,16 +490,32 @@
     }
   }
 
-  async function upload(folder, name, text, overwrite) {
+  // DSM's overwrite: "true" replaces, "false" silently skips an existing file, and left out it answers 414.
+  async function upload(folder, name, text, replace) {
     const query = new URLSearchParams({ api: "SYNO.FileStation.Upload", version: "2", method: "upload", SynoToken: synoToken });
     const form = new FormData();
     form.append("path", folder);
     form.append("create_parents", "true");
-    form.append("overwrite", overwrite ? "true" : "false");
+    if (replace) form.append("overwrite", "true");
     form.append("file", new Blob([text], { type: "application/octet-stream" }), name);
     const response = await fetch("/webapi/entry.cgi?" + query, { method: "POST", credentials: "same-origin", body: form });
     const result = await response.json().catch(() => ({ success: false }));
     return result.success ? "ok" : (result.error && result.error.code) === FILE_EXISTS ? "exists" : "failed";
+  }
+
+  // The files already in a folder. A folder that isn't there yet has none.
+  async function namesIn(folder) {
+    try {
+      const rows = (await webapi({ api: "SYNO.FileStation.List", version: "2", method: "list", folder_path: folder, filetype: "file", limit: "5000", offset: "0" })).files || [];
+      return new Set(rows.map((row) => row.name));
+    } catch (error) {
+      return new Set();
+    }
+  }
+
+  function placeOf(file) {
+    const slash = file.path.lastIndexOf("/");
+    return { folder: saving.folder + (slash > 0 ? "/" + file.path.slice(0, slash) : ""), name: file.path.slice(slash + 1) };
   }
 
   async function saveHere() {
@@ -503,7 +530,9 @@
       // Built again for this folder, so relative paths point the right way.
       const files = await build(chosen(), Object.assign({}, saving.options, { folder: saving.folder }));
       saving.files = filesToWrite(files);
-      await writeFiles(false, false);
+      saving.busy = true;
+      saving.cancelled = false;
+      await checkAndWrite();
     } catch (error) {
       $("save-progress").textContent = errorText(error);
       $("save-here").disabled = false;
@@ -511,28 +540,56 @@
   }
 
   // First without overwriting; files that exist are listed, then replaced or written next to the old ones.
-  async function writeFiles(overwrite, keepBoth) {
-    const pending = overwrite || keepBoth ? saving.conflicts : saving.files;
-    const conflicts = [];
+  // Asks before anything is written: first look at what is already in the folders.
+  async function checkAndWrite() {
+    $("save-progress").textContent = t("save.checking");
+    const folders = [...new Set(saving.files.map((file) => placeOf(file).folder))];
+    const existing = new Map();
+    await pool(folders, async (folder) => { existing.set(folder, await namesIn(folder)); });
+    if (saving.cancelled) return;
+    saving.conflicts = saving.files.filter((file) => { const place = placeOf(file); return existing.get(place.folder).has(place.name); });
+    if (saving.conflicts.length) showConflicts();
+    else await writeFiles("new");
+  }
+
+  function showConflicts() {
+    $("conflict-text").textContent = t("save.conflictText", { files: saving.conflicts.map((file) => file.path).join(", ") });
+    $("conflict").hidden = false;
+    $("save-foot").hidden = true;
+    $("save-progress").textContent = "";
+  }
+
+  // how: "new" writes only files that aren't there, "replace" overwrites them, "keep" writes copies next to them.
+  async function writeFiles(how) {
+    $("conflict").hidden = true;
+    $("save-foot").hidden = false;
+    $("save-here").disabled = true;
+    const clash = new Set(saving.conflicts);
     let done = 0;
-    for (const file of pending) {
-      $("save-progress").textContent = t("save.saving", { n: ++done, total: pending.length });
-      const slash = file.path.lastIndexOf("/");
-      const folder = saving.folder + (slash > 0 ? "/" + file.path.slice(0, slash) : "");
-      let name = file.path.slice(slash + 1);
-      if (keepBoth) name = name === ".env" ? ".env.perestroika" : name.replace(/\.yml$/, ".perestroika.yml");
-      const result = await upload(folder, name, file.text, overwrite);
-      if (result === "exists") conflicts.push(file);
-      else if (result === "failed") { $("save-progress").textContent = t("save.failed", { file: folder + "/" + name }); $("save-here").disabled = false; return; }
+    for (const file of saving.files) {
+      if (saving.cancelled) {
+        showStatus(t("save.stopped", { n: done, total: saving.files.length }), true);
+        return;
+      }
+      $("save-progress").textContent = t("save.saving", { n: done + 1, total: saving.files.length });
+      const place = placeOf(file);
+      let name = place.name;
+      if (how === "keep" && clash.has(file)) name = name === ".env" ? ".env.perestroika" : name.replace(/\.yml$/, ".perestroika.yml");
+      const result = await upload(place.folder, name, file.text, how === "replace");
+      if (result === "exists") {
+        // Appeared after the check: ask again rather than skip it quietly.
+        saving.conflicts = [file];
+        showConflicts();
+        return;
+      }
+      if (result === "failed") {
+        $("save-progress").textContent = t("save.failed", { file: place.folder + "/" + name });
+        $("save-here").disabled = false;
+        return;
+      }
+      done += 1;
     }
-    if (conflicts.length) {
-      saving.conflicts = conflicts;
-      $("conflict-text").textContent = t("save.conflictText", { files: conflicts.map((file) => file.path).join(", ") });
-      $("conflict").hidden = false;
-      $("save-foot").hidden = true;
-      $("save-progress").textContent = "";
-      return;
-    }
+    saving.busy = false;
     $("save-sheet").close();
     showStatus(t("save.done", { folder: saving.folder }));
   }
@@ -638,8 +695,10 @@
     });
 
     $("save-here").addEventListener("click", saveHere);
-    $("conflict-replace").addEventListener("click", () => { $("conflict").hidden = true; writeFiles(true, false); });
-    $("conflict-keep").addEventListener("click", () => { $("conflict").hidden = true; writeFiles(false, true); });
+    $("conflict-replace").addEventListener("click", () => writeFiles("replace"));
+    $("conflict-keep").addEventListener("click", () => writeFiles("keep"));
+    // Closing the dialog (Cancel, ×, Esc) stops a save between two files.
+    $("save-sheet").addEventListener("close", () => { if (saving && saving.busy) saving.cancelled = true; });
 
     $("theme").querySelectorAll("button").forEach((button) => button.addEventListener("click", () => saveSettings({ theme: button.dataset.value })));
     $("view").querySelectorAll("button").forEach((button) => button.addEventListener("click", () => {

@@ -14,6 +14,7 @@ import shutil
 import signal
 import sys
 import tempfile
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -47,9 +48,13 @@ FILES = dict(fixtures.STACK_FILES)
 FILE_EXISTS = 414
 
 
-def folder_rows(path):
-    children = sorted({folder for folder in FOLDERS if os.path.dirname(folder) == path})
-    return [{"name": os.path.basename(folder), "path": folder, "isdir": True} for folder in children]
+def folder_rows(path, kind="dir"):
+    rows = []
+    if kind in ("dir", "all"):
+        rows += [{"name": os.path.basename(item), "path": item, "isdir": True} for item in sorted(FOLDERS) if os.path.dirname(item) == path]
+    if kind in ("file", "all"):
+        rows += [{"name": os.path.basename(item), "path": item, "isdir": False} for item in sorted(FILES) if os.path.dirname(item) == path]
+    return rows
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -132,7 +137,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if api == "SYNO.FileStation.List" and method == "list_share":
             return ok({"shares": folder_rows("/")})
         if api == "SYNO.FileStation.List":
-            return ok({"files": folder_rows(form.get("folder_path"))})
+            if form.get("folder_path") not in FOLDERS:
+                return {"success": False, "error": {"code": 408}}
+            return ok({"files": folder_rows(form.get("folder_path"), form.get("filetype", "all"))})
         return ok({})
 
     def upload(self, body):
@@ -146,8 +153,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 fields[part.get_param("name", header="content-disposition")] = part.get_content().strip()
         folder = fields.get("path", "")
         path = folder + "/" + name
+        # Like DSM: "true" replaces, "false" skips quietly, and without it an existing file is error 414.
+        if path in FILES and fields.get("overwrite") == "false":
+            return self.send_json({"success": True, "data": {}})
         if path in FILES and fields.get("overwrite") != "true":
             return self.send_json({"success": False, "error": {"code": FILE_EXISTS}})
+        time.sleep(0.25)
         while folder and folder != "/":
             FOLDERS.add(folder)
             folder = os.path.dirname(folder)
@@ -157,4 +168,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     print("http://localhost:8767/index.html", flush=True)
+    # The page reads containers six at a time; the default queue of 5 would drop some of them.
+    http.server.ThreadingHTTPServer.request_queue_size = 64
     http.server.ThreadingHTTPServer(("127.0.0.1", 8767), Handler).serve_forever()

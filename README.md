@@ -5,7 +5,7 @@
 <p align="center"><strong>A docker-compose.yml for every container on your Synology NAS.</strong><br>Even for the ones you made by hand in Container Manager.</p>
 
 <p align="center">
-  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0001.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_1-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 1"></a>
+  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0002.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_1-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 1"></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@ DSM warns that the package isn't from Synology. It does that for every package t
 
 ### Manual install
 
-1. Download [`Perestroika-1.0.0-0001.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0001.spk).
+1. Download [`Perestroika-1.0.0-0002.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.1/Perestroika-1.0.0-0002.spk).
 2. In DSM, open **Package Center → Manual Install**, choose the file and finish the install.
 
 ## Use it
@@ -68,7 +68,7 @@ Each container gets its own folder with a `docker-compose.yml`. Choose **One fil
 - Ports, folders, named volumes, devices, environment variables, network, restart policy, memory and CPU limits, capabilities, health check and labels.
 - Notes at the top of the file for anything you need to do first on the other NAS, such as creating a network or a volume.
 
-Containers started from a compose project are marked **Already in project**. Preview can show you the original file next to the one Perestroika rebuilds.
+Containers started with docker compose are marked **Made with compose**, whether you started them from the terminal or from a Container Manager project. Container Manager lists only the projects it created itself. Preview can show you the original compose file next to the one Perestroika rebuilds.
 
 ## Passwords and keys
 

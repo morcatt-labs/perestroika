@@ -7,6 +7,7 @@
   --text: #2A1C12; --muted: #74604A; --accent: #9E1B22; --accent-2: #D9472B; --on-accent: #FFF6E2; --blue: #2E5A8C;
   --gold: #B98A2F; --soft: rgba(158,27,34,.07); --danger: #A8231B; --warn: #8E5A0A; --ok: #3E6B35;
   --band: #8C1820; --band-text: #FBEFD6; --shadow: 3px 3px 0 var(--rule); --scrim: rgba(42,28,18,.45);
+  --running: #3F6B34; --stopped: #B0281F; --on-state: #FBF1DA;
   --display: "DIN Condensed", "Bahnschrift", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
 }
 :root[data-theme="dark"] {
@@ -15,6 +16,7 @@
   --text: #F2E9DD; --muted: #BBA99B; --accent: #E8553A; --accent-2: #F07A4E; --on-accent: #1B1210; --blue: #7FA6E6;
   --soft: rgba(232,85,58,.12); --danger: #FF8A75; --warn: #F2B35B; --ok: #8FCB8F;
   --gold: #C9A050; --band: #5E0F1C; --band-text: #F6E7D6; --scrim: rgba(0,0,0,.6);
+  --running: #4E7F40; --stopped: #B8362A; --on-state: #F6EDDD;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -150,6 +152,10 @@ input::placeholder { color: var(--muted); }
 .badge.warn { color: var(--accent); }
 .badge.info { color: var(--blue); }
 .badge.ok { color: var(--ok); }
+/* State: solid blocks of colour, like the flat inks on the stamps. */
+.badge.running, .badge.stopped { color: var(--on-state); border-color: transparent; }
+.badge.running { background: var(--running); }
+.badge.stopped { background: var(--stopped); }
 .badge.stamp { height: 20px; color: var(--accent-2); transform: rotate(-4deg); font-family: var(--display); font-stretch: condensed; font-size: 13px; letter-spacing: .1em; }
 .bar .badge.stamp { color: var(--band-text); }
 .about .badge.stamp { font-size: 15px; height: 24px; }

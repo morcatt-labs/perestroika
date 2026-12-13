@@ -269,7 +269,9 @@ def facts(container, networks=None):
         "running": container.get("status") == "running",
         "package": bool(container.get("is_package") or (container.get("profile") or {}).get("is_package")),
         "secrets": secret,
-        "networks": own or ([mode] if mode not in NETWORK_DEFAULTS and not mode.startswith("container:") else []),
+        "networks": own or ([mode] if mode and mode not in NETWORK_DEFAULTS and not mode.startswith("container:") else []),
+        # Only the list item came back, not DSM's details: the export would miss most settings.
+        "unread": not container.get("details"),
         "project": project_of(container),
         "untagged": image.startswith("sha256:") or not image,
         # For the details view.
