@@ -5,7 +5,7 @@
 <p align="center"><strong>A docker-compose.yml for every container on your Synology NAS.</strong><br>Even for the ones you made by hand in Container Manager.</p>
 
 <p align="center">
-  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.3/Perestroika-1.0.0-0007.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0_beta_3-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0 beta 3"></a>
+  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0/Perestroika-1.0.0-0008.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0"></a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> This is a beta. It only reads your containers and never changes them, but check the files before you rely on them. Works on DSM 7.0 and newer.
+> Perestroika only reads your containers and never changes them. Works on DSM 7.2 and newer, with Container Manager. DSM 7.0 and 7.1 are [planned](#next).
 
 Perestroika means "rebuilding" in Russian. That's what you do after moving to a new NAS or reinstalling DSM. If you set up your containers in Container Manager's window, you have no compose files to bring with you. Perestroika reads the containers you already have and writes a compose file for each one: image, ports, folders, variables, network and restart policy.
 
@@ -30,13 +30,13 @@ You need an administrator account.
    https://morcatt-labs.github.io/packages/
    ```
    If you already added it for Cattport, skip this step. If DSM doesn't accept the address, use `https://morcatt-labs.github.io/packages/index.json`.
-3. Open **Community** in Package Center, find **Perestroika Beta** and choose **Install**.
+3. Open **Community** in Package Center, find **Perestroika** and choose **Install**.
 
 DSM warns that the package isn't from Synology. It does that for every package that doesn't come from Synology.
 
 ### Manual install
 
-1. Download [`Perestroika-1.0.0-0007.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0-beta.3/Perestroika-1.0.0-0007.spk).
+1. Download [`Perestroika-1.0.0-0008.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0/Perestroika-1.0.0-0008.spk).
 2. In DSM, open **Package Center → Manual Install**, choose the file and finish the install.
 
 ## Use it
@@ -83,9 +83,13 @@ Containers started with docker compose are marked **Made with compose**, whether
 
 - Perestroika only reads. It doesn't change containers, Docker or DSM. It writes files only where you choose.
 - Only administrators can open it.
-- It needs Python 3 (`/usr/bin/python3`), which DSM 7.4 includes, and Container Manager.
+- It needs Python 3 (`/usr/bin/python3`), which DSM includes, and Container Manager.
 - The interface is in every language DSM offers, plus Romanian. It follows DSM's language unless you pick one in Settings.
 - Paths can be written relative to the compose file, as `./config`, so a folder can move with its file. Turn it on in **Settings**.
+
+## Next
+
+- **DSM 7.0 and 7.1.** These have the older Docker package instead of Container Manager, so Perestroika doesn't install there yet. It needs testing on both first. If you still use one of them, [say so in an issue](https://github.com/morcatt-labs/perestroika/issues/new/choose): it helps decide how soon.
 
 ## Build from source
 

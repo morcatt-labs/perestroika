@@ -9,9 +9,9 @@ from pathlib import Path
 
 from PIL import Image
 
-VERSION = "1.0.0-0007"
+VERSION = "1.0.0-0008"
 # Until 1.0.0 is final: "Beta" in Package Center, in the DSM menu and in the app.
-BETA = True
+BETA = False
 NAME = "Perestroika Beta" if BETA else "Perestroika"
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
@@ -22,7 +22,7 @@ NAMESPACE = "labs.morcatt.perestroika"
 INFO = {
     "package": "Perestroika",
     "version": VERSION,
-    "os_min_ver": "7.0-40000",
+    "os_min_ver": "7.2-64561",
     "displayname": NAME,
     "description": "Perestroika writes a docker-compose.yml for any container on your NAS, including the ones created in Container Manager. It only reads, so your containers stay as they are.",
     "description_rum": "Perestroika scrie un docker-compose.yml pentru orice container de pe NAS, inclusiv pentru cele create în Container Manager. Doar citește, așa că containerele rămân neschimbate.",

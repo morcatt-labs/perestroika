@@ -380,7 +380,7 @@ class PackageTest(unittest.TestCase):
             self.assertNotIn("LICENSE", names)
             info = spk.extractfile("INFO").read().decode()
             self.assertIn('dsmappname="labs.morcatt.perestroika.Instance"', info)
-            self.assertIn('os_min_ver="7.0-40000"', info)
+            self.assertIn('os_min_ver="7.2-64561"', info)
             self.assertIn('displayname="%s"' % build_spk.NAME, info)
             self.assertIn('beta="%s"' % ("yes" if build_spk.BETA else "no"), info)
             self.assertNotIn("os_max_ver", info)
