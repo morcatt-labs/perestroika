@@ -16,7 +16,7 @@ MAX_BODY = 64 * 1024 * 1024
 
 
 def respond(status, body):
-    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8", "replace")
     out = sys.stdout.buffer
     out.write(("Status: %s\r\nContent-Type: application/json; charset=utf-8\r\n"
                "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
@@ -82,11 +82,12 @@ def main():
         return respond("200 OK", {"success": True, "data": data})
     except core.ApiError as error:
         return respond("200 OK", {"success": False, "error": str(error)})
-    except (AttributeError, TypeError) as error:
-        sys.stderr.write("perestroika: %r\n" % (error,))
+    # Only the kind of error goes to the log: its text can hold what was sent, secrets included.
+    except (AttributeError, TypeError, RecursionError) as error:
+        sys.stderr.write("perestroika: %s\n" % type(error).__name__)
         return respond("400 Bad Request", {"success": False, "error": "bad_request"})
     except (OSError, ValueError, KeyError) as error:
-        sys.stderr.write("perestroika: %r\n" % (error,))
+        sys.stderr.write("perestroika: %s\n" % type(error).__name__)
         return respond("500 Internal Server Error", {"success": False, "error": "internal"})
 
 

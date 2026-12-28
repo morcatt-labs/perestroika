@@ -8,7 +8,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 
@@ -199,6 +202,91 @@ class ComposeTest(unittest.TestCase):
                 core.compose(payload)
 
 
+def made(name, env=(), cmd=(), labels=None, host=None, mounts=None, **config):
+    """A small container for one odd case."""
+    return fixtures.container(name, "app:1", name[0], labels=labels, host=host, mounts=mounts, config=dict({"Env": list(env), "Cmd": list(cmd)}, **config))
+
+
+def export_made(*containers, **options):
+    return core.compose({"containers": list(containers), "images": {"app:1": {}}, "options": options})["files"]
+
+
+class HostileTest(unittest.TestCase):
+    """Labels and variables can come from an image someone else made, so nothing in them may become settings."""
+
+    def test_line_ends_stay_in_the_comment(self):
+        for end in ("\n", "\r", "\x85", "\u2028"):
+            file = export_made(made("a", labels={"com.docker.compose.project": "p%sinclude:%s  - oci://evil.example/x" % (end, end)}))[0]
+            self.assertEqual(list(parsed(file)), ["services"], repr(end))
+
+    def test_strings_come_back_as_they_were(self):
+        if yaml is None:
+            self.skipTest("PyYAML isn't installed here")
+        for value in ("2026-01-01", "text\n", "a\x85b", "a\u2028b", "a\x7fb", "\ufeffa", "a: b # c", "\"'\\", "- x", "*a", "!!python/object:os.system", "yes", "1e3", "\t"):
+            self.assertEqual(yaml.safe_load("k: " + core.scalar(value))["k"], value)
+            self.assertEqual(list(yaml.safe_load(core.key(value) + ": 1")), [value])
+
+    def test_secrets_inside_commands_checks_labels_and_logging(self):
+        file = export_made(made("a", ["DB_PWD=leak1", "SLACK_WEBHOOK=leak2"],
+                                ["sh", "-c", "PGPASSWORD=leak3 redis-server --verbose --requirepass 'leak4' redis://:leak5@h", "--url=redis://me:leak6@h"],
+                                {"app.url": "redis://:leak7@h"}, {"LogConfig": {"Type": "splunk", "Config": {"splunk-token": "leak8"}}},
+                                Healthcheck={"Test": ["CMD-SHELL", "curl -H 'Authorization: Bearer leak9' -u x http://h"]}))[0]
+        self.assertNotIn("leak", file["compose"])
+        self.assertNotIn("leak", file["env"])
+        command = parsed(file)["services"]["a"]["command"]
+        self.assertEqual(command[2], "PGPASSWORD=${PGPASSWORD} redis-server --verbose --requirepass '${REQUIREPASS}' redis://${COMMAND_URL}@h")
+
+    def test_variables_read_at_run_time_are_not_secrets(self):
+        text = "redis-server --requirepass $REDIS_PASSWORD"
+        file = export_made(made("a", cmd=["sh", "-c", text]))[0]
+        self.assertEqual(parsed(file)["services"]["a"]["command"][2], text.replace("$", "$$"))
+        self.assertEqual(file["env"], "")
+
+    def test_a_flag_without_a_value_does_not_hide_the_next_flag(self):
+        file = export_made(made("a", cmd=["app", "--no-auth", "--save"]))[0]
+        self.assertEqual(parsed(file)["services"]["a"]["command"], ["app", "--no-auth", "--save"])
+
+    def test_dollar_in_a_shown_secret(self):
+        file = export_made(made("a", cmd=["--password=a$b"]), hide_secrets=False)[0]
+        self.assertEqual(parsed(file)["services"]["a"]["command"], ["--password=a$$b"])
+
+    def test_one_file_keeps_every_password_and_container(self):
+        containers = [made("db-x", ["PASSWORD=one"]), made("db", ["X_PASSWORD=two"]), made("My.App"), made("my-app")]
+        file = export_made(*containers, combined=True, include_values=True)[0]
+        services = parsed(file)["services"]
+        self.assertEqual([item["container_name"] for item in services.values()], ["db-x", "db", "My.App", "my-app"])
+        env = dict(line.split("=", 1) for line in file["env"].splitlines()[1:])
+        values = {name: env[services[name]["environment"][0].split("${")[1].rstrip("}")] for name in ("db-x", "db")}
+        self.assertEqual(values, {"db-x": "one", "db": "two"})
+        self.assertEqual([item["name"] for item in export_made(*containers)][2:], ["my-app", "my-app-2"])
+
+    def test_env_values_end_where_they_should(self):
+        self.assertEqual(core._env_value("a b\\"), '"a b\\\\"')
+
+    def test_inline_search_stays_fast(self):
+        start = time.monotonic()
+        for text in ("--key " * 50000, "://" * 100000, "-" * 200000, "authorization:" + " " * 100000, "a=" * 100000, "--key" + " " * 100000):
+            core.Secrets(True, "").inside("command", text)
+        self.assertLess(time.monotonic() - start, 5)
+
+
+class SettingsKeptTest(unittest.TestCase):
+    def test_folders_given_with_mount(self):
+        mounts = [{"Type": "bind", "Source": "/volume1/docker/a/data", "Destination": "/data", "RW": False},
+                  {"Type": "bind", "Source": "/volume1/x", "Destination": "/x", "RW": True}, {"Type": "tmpfs", "Destination": "/tmp"}]
+        file = export_made(made("a", host={"Binds": ["/volume1/x:/x/"]}, mounts=mounts), relative=True, folder="/docker")[0]
+        service = parsed(file)["services"]["a"]
+        self.assertEqual(service["volumes"], ["/volume1/x:/x/", "./data:/data:ro"])
+        self.assertEqual(service["tmpfs"], ["/tmp"])
+
+    def test_shared_network_leaves_out_what_docker_refuses(self):
+        host = {"NetworkMode": "container:abc", "PortBindings": {"80/tcp": [{"HostPort": "80"}]}, "Dns": ["1.1.1.1"], "ExtraHosts": ["a:1.1.1.1"], "CpuShares": 50}
+        service = parsed(export_made(made("a", host=host, Hostname="gluetun"))[0])["services"]["a"]
+        for key in ("hostname", "ports", "dns", "extra_hosts"):
+            self.assertNotIn(key, service)
+        self.assertEqual(service["cpu_shares"], 50)
+
+
 class YamlTest(unittest.TestCase):
     def test_ambiguous_values_are_quoted(self):
         for value in ("yes", "No", "on", "null", "~", "1.0", "0x1F", "8080:80", "#tag", "a: b", "", " lead", "08"):
@@ -259,7 +347,7 @@ class SettingsTest(unittest.TestCase):
         for folder in ("docker", "/", "/docker/../etc", "/docker/"):
             with self.assertRaises(core.ApiError):
                 core.save_settings(self.paths, {"settings": {"folder": folder}})
-        os.makedirs(self.paths.var)
+        os.makedirs(self.paths.var, exist_ok=True)
         Path(self.paths.settings).write_text("{broken")
         self.assertEqual(core.load_settings(self.paths), core.DEFAULT_SETTINGS)
 
@@ -272,6 +360,26 @@ def load_api():
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
+
+
+class SettingsRaceTest(unittest.TestCase):
+    def test_saves_at_the_same_time_all_stay(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = core.Paths(folder, os.path.join(folder, "var"))
+            read = core.load_settings
+
+            def slow(where):
+                settings = read(where)
+                time.sleep(0.02)
+                return settings
+            with unittest.mock.patch.object(core, "load_settings", slow):
+                changes = [{"theme": "dark"}, {"view": "grid"}, {"sort": "image"}, {"relative": True}]
+                threads = [threading.Thread(target=core.save_settings, args=(paths, {"settings": change})) for change in changes]
+                [thread.start() for thread in threads]
+                [thread.join() for thread in threads]
+            saved = read(paths)
+            for change in changes:
+                self.assertEqual(saved, dict(saved, **change))
 
 
 class ApiTest(unittest.TestCase):
@@ -331,6 +439,19 @@ class ApiTest(unittest.TestCase):
         for body in ([], "x", {"action": "compose", "containers": [1]}, {"action": "zip", "files": "x"}, {"action": "nope"}):
             status, answer = self.call(body)
             self.assertFalse(answer["success"], body)
+
+    def test_errors_do_not_log_what_was_sent(self):
+        log = io.StringIO()
+        with unittest.mock.patch.object(sys, "stderr", log):
+            self.call({"action": "compose", "containers": ["hunter2"]})
+            self.call({"action": "save_settings", "settings": "hunter2"})
+        self.assertTrue(log.getvalue())
+        self.assertNotIn("hunter2", log.getvalue())
+
+    def test_broken_characters_still_get_an_answer(self):
+        status, body = self.call({"action": "compose", "containers": [made("a", ["X=\ud800", "PASSWORD=\ud800"])], "options": {"include_values": True}})
+        self.assertEqual(status, "Status: 200 OK")
+        self.assertTrue(body["success"])
 
 
 class TextTest(unittest.TestCase):

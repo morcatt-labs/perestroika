@@ -5,7 +5,7 @@
 <p align="center"><strong>A docker-compose.yml for every container on your Synology NAS.</strong><br>Even for the ones you made by hand in Container Manager.</p>
 
 <p align="center">
-  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0/Perestroika-1.0.0-0008.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.0-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.0"></a>
+  <a href="https://github.com/morcatt-labs/perestroika/releases/download/v1.0.1/Perestroika-1.0.1-0009.spk"><img src="https://img.shields.io/badge/Download-Perestroika_1.0.1-9E1B22?style=for-the-badge" alt="Download Perestroika 1.0.1"></a>
 </p>
 
 <p align="center">
@@ -36,14 +36,14 @@ DSM warns that the package isn't from Synology. It does that for every package t
 
 ### Manual install
 
-1. Download [`Perestroika-1.0.0-0008.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.0/Perestroika-1.0.0-0008.spk).
+1. Download [`Perestroika-1.0.1-0009.spk`](https://github.com/morcatt-labs/perestroika/releases/download/v1.0.1/Perestroika-1.0.1-0009.spk).
 2. In DSM, open **Package Center → Manual Install**, choose the file and finish the install.
 
 ## Use it
 
 1. Open **Perestroika** from the main menu.
 2. Tick the containers you want. **Running** and **Stopped** narrow the list, and you can sort it by name, by image or with the newest first.
-3. Choose **Preview** to read the files, **Download** to get them on your computer, or **Save to NAS** to write them to a folder on the NAS. If some files are already there, Perestroika lists them before writing anything: tick the ones to replace, and the rest are saved next to the old ones as `docker-compose.perestroika.yml`.
+3. Choose **Preview** to read the files, **Download** to get them on your computer, or **Save to NAS** to write them to a folder on the NAS. If some files are already there, Perestroika lists them before writing anything: tick the ones to replace, and the rest are saved next to the old ones as `docker-compose.perestroika.yml`. Older copies are never overwritten: the next one is `docker-compose.perestroika-2.yml`.
 
 Each container gets its own folder with a `docker-compose.yml`. Choose **One file for all** to put several containers in one file, for example an app and its database.
 
@@ -72,7 +72,9 @@ Containers started with docker compose are marked **Made with compose**, whether
 
 ## Passwords and keys
 
-**Hide secrets** is on by default. Passwords, tokens and keys are replaced with `${NAME}` in the compose file and listed in a separate `.env` file next to it. This covers variables, command arguments, labels and addresses like `redis://:password@host`. The `.env` file has empty values unless you turn on **Put their values in .env**, in Settings or just for one preview. Keep that file private.
+**Hide secrets** is on by default. Passwords, tokens and keys are replaced with `${NAME}` in the compose file and listed in a separate `.env` file next to it. This covers variables, commands, health checks, labels, log settings and addresses like `redis://:password@host`. The `.env` file has empty values unless you turn on **Put their values in .env**, in Settings or just for one preview. Keep that file private.
+
+Perestroika finds secrets by their names, such as `DB_PASSWORD` or `--api-token`. It can miss one with an unusual name, or a short option like `-p`, so read the file before you share it.
 
 ## What isn't in the file
 

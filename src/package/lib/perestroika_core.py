@@ -4,9 +4,11 @@ The page reads Docker through DSM's web API with the administrator's session and
 this module never talks to Docker, so it can't change a container.
 """
 import base64
+import fcntl
 import io
 import json
 import os
+import posixpath
 import re
 import tempfile
 import zipfile
@@ -21,18 +23,24 @@ MAX_FOLDER = 1024
 MAX_FILES = 2000
 MAX_ZIP_BYTES = 32 * 1024 * 1024
 
-SECRET_NAME = re.compile(r"pass|secret|token|api_?key|private|credential|auth|salt|cookie|session|(^|_)key($|_)|users", re.I)
-SECRET_FLAG = re.compile(r"pass|secret|token|key|auth", re.I)
+SECRET_NAME = re.compile(r"pass|secret|token|api_?key|private|credential|auth|salt|cookie|session|webhook|jwt|_pwd|pwd_|dbpwd|(^|_)key($|_)|users", re.I)
+SECRET_FLAG = re.compile(r"pass|secret|token|key|auth|credential", re.I)
 # A user or password inside an address: redis://:pass@host, telegram://token@telegram.
 URL_WITH_PASSWORD = re.compile(r"://[^/\s@]+@")
+# The same things inside one longer text, such as sh -c "redis-server --requirepass x": what comes before the value, then the value.
+INLINE_SECRET = re.compile(
+    r"""(?P<lead>://|(?:^|(?<=[\s;&|("']))(?:(?P<flag>--?[\w.-]+)(?:=|\s+)|(?P<name>[A-Za-z_]\w*)=|(?P<header>authorization):\s*(?:(?:bearer|basic)\s+)?))"""
+    r"""(?P<value>(?<=://)[^/\s@"']+(?=@)|(?<!://)(?:"[^"]*"|'[^']*'|[^\s"';&|)]+))""", re.I)
+# Characters that end a line or that YAML doesn't allow as they are.
+CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ufeff\ud800-\udfff]+")
 DROPPED_LABELS = re.compile(r"^(org\.opencontainers\.|org\.label-schema\.|com\.docker\.compose\.|com\.docker\.desktop\.|desktop\.docker\.io|maintainer$|build_version$)")
 # DSM's own log driver keeps logs in its database; on another system it doesn't exist.
 DSM_LOG_DRIVERS = ("db",)
 DEFAULT_SHM = 64 * 1024 * 1024
 ANONYMOUS_VOLUME = re.compile(r"^[0-9a-f]{64}$")
-SAFE_PLAIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./@-]*$")
+SAFE_PLAIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./@-]*\Z")
 YAML_WORDS = re.compile(r"^(y|n|yes|no|true|false|on|off|null|~)$", re.I)
-NUMBER_LIKE = re.compile(r"^[-+]?(\d[\d_]*)?(\.\d*)?([eE][-+]?\d+)?$|^0[xob]", re.I)
+NUMBER_LIKE = re.compile(r"^[-+]?(\d[\d_]*)?(\.\d*)?([eE][-+]?\d+)?$|^0[xob]|^\d{4}-\d", re.I)
 SIZE_UNITS = (("g", 1024 ** 3), ("m", 1024 ** 2), ("k", 1024))
 NETWORK_DEFAULTS = ("bridge", "default", "host", "none")
 # English, used when the page doesn't send its own language's text.
@@ -97,6 +105,14 @@ def valid_folder(value):
 
 
 def save_settings(paths, payload):
+    """Two saves at the same time wait for each other, so neither loses the other's change."""
+    os.makedirs(paths.var, exist_ok=True)
+    with open(os.path.join(paths.var, ".settings.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _save_settings(paths, payload)
+
+
+def _save_settings(paths, payload):
     settings = load_settings(paths)
     raw = payload.get("settings") or {}
     if raw.get("language") in LANGUAGES:
@@ -145,6 +161,17 @@ def _escape_dollars(text):
     return text if isinstance(text, Raw) else text.replace("$", "$$")
 
 
+def _join(*parts):
+    """One value from pieces, where only the ${VARIABLE} pieces stay unescaped."""
+    return Raw("".join(_escape_dollars(part) for part in parts))
+
+
+def _quoted(text):
+    """A double-quoted YAML string. JSON leaves some characters as they are that YAML refuses or reads as a line end."""
+    return CONTROL.sub(lambda found: "".join("\\ufffd" if "\ud800" <= c <= "\udfff" else "\\u%04x" % ord(c) for c in found.group()),
+                       json.dumps(text, ensure_ascii=False))
+
+
 def scalar(value):
     if value is True:
         return "true"
@@ -157,12 +184,12 @@ def scalar(value):
     text = value if isinstance(value, Raw) else _escape_dollars(str(value))
     if SAFE_PLAIN.match(text) and not YAML_WORDS.match(text) and not NUMBER_LIKE.match(text):
         return text
-    return json.dumps(text, ensure_ascii=False)
+    return _quoted(text)
 
 
 def key(name):
     name = str(name)
-    return name if SAFE_PLAIN.match(name) and not YAML_WORDS.match(name) and not NUMBER_LIKE.match(name) else json.dumps(name, ensure_ascii=False)
+    return name if SAFE_PLAIN.match(name) and not YAML_WORDS.match(name) and not NUMBER_LIKE.match(name) else _quoted(name)
 
 
 def emit(value, indent=0):
@@ -214,6 +241,20 @@ def service_key(name):
     return clean
 
 
+def service_keys(containers):
+    """Container name → its own service key: "my.app" and "my-app" are two containers, but both would become my-app."""
+    keys = {}
+    for container in containers:
+        name = container_name(container)
+        base = unique = service_key(name)
+        n = 2
+        while unique in keys.values():
+            unique = "%s-%d" % (base, n)
+            n += 1
+        keys[name] = unique
+    return keys
+
+
 def env_name(text):
     clean = re.sub(r"[^A-Z0-9]+", "_", str(text).upper()).strip("_")
     return clean if clean and not clean[0].isdigit() else "V_" + clean
@@ -262,10 +303,8 @@ def network_name(value, networks):
 
 def facts(container, networks=None):
     """What the list shows next to each container, before anything is exported."""
-    env = _d(container, "Config", "Env") or []
-    secret = any(SECRET_NAME.search(line.split("=", 1)[0]) or is_secret_value(line) for line in env if "=" in line)
-    args = list(_d(container, "Config", "Cmd") or [])
-    secret = secret or any(SECRET_FLAG.search(arg) for arg in args if str(arg).startswith("-"))
+    # The same search as the export's, so the badge and the .env file agree.
+    secret = bool(service_for(container, None, {}, {}, set(), set(), set())[2].found)
     mode = network_name(str(_d(container, "HostConfig", "NetworkMode") or ""), networks)
     own = [name for name in (_d(container, "NetworkSettings", "Networks") or {}) if name not in NETWORK_DEFAULTS]
     image = image_ref(container)
@@ -303,10 +342,11 @@ def restart_policy(container):
 class Secrets:
     """Collects values that go to .env; each gets a unique variable name."""
 
-    def __init__(self, hide, prefix):
+    def __init__(self, hide, prefix, values=None):
         self.hide = hide
         self.prefix = prefix
-        self.values = {}
+        # Containers in one file share one .env, so they also share this.
+        self.values = {} if values is None else values
         self.found = []
 
     def take(self, kind, name, value):
@@ -321,6 +361,29 @@ class Secrets:
             n += 1
         self.values[variable] = value
         return Raw("${%s}" % variable)
+
+    def inside(self, kind, text):
+        """A longer text with only its secrets taken out; text as it was when there are none."""
+        parts, end, position = [], 0, 0
+        while True:
+            found = INLINE_SECRET.search(text, position)
+            if not found:
+                break
+            # After a flag that isn't a secret, its value is looked at too: --verbose PASSWORD=x.
+            position = found.start("value")
+            name = found["flag"] or found["name"] or found["header"] or "url"
+            if found["flag"] and not SECRET_FLAG.search(name) or found["name"] and not SECRET_NAME.search(name):
+                continue
+            start, stop = found.span("value")
+            if text[start] in "\"'":
+                start, stop = start + 1, stop - 1
+            value = text[start:stop]
+            # $PASSWORD is read when the container runs; there's no secret in the text itself.
+            if not value or value.startswith("$") or ":$" in value or (found["flag"] and value.startswith("-")):
+                continue
+            parts += [text[end:start], self.take(kind, name.lstrip("-") if name != "url" else kind + "_url", value)]
+            end = position = stop
+        return _join(*parts, text[end:]) if parts else text
 
 
 def _image_env(image):
@@ -340,7 +403,7 @@ def _environment(container, image, secrets, notes):
             continue
         if SECRET_NAME.search(name) or is_secret_value(value):
             value = secrets.take("env", name, value)
-        out.append(Raw("%s=%s" % (name, value)) if isinstance(value, Raw) else "%s=%s" % (name, value))
+        out.append(_join(name + "=", value))
     if image is None and _d(container, "Config", "Env"):
         notes.append({"code": "image_unknown", "image": image_ref(container)})
     return out
@@ -353,11 +416,11 @@ def _command(args, secrets, label):
         pair = re.match(r"^(-{1,2}[^=]+)=(.+)$", arg)
         previous = str(args[index - 1]) if index else ""
         if pair and SECRET_FLAG.search(pair[1]):
-            out.append(Raw(pair[1].replace("$", "$$") + "=" + secrets.take(label, pair[1].lstrip("-"), pair[2])))
-        elif index and previous.startswith("-") and "=" not in previous and SECRET_FLAG.search(previous):
+            out.append(_join(pair[1] + "=", secrets.take(label, pair[1].lstrip("-"), pair[2])))
+        elif re.match(r"^--?[A-Za-z][\w-]*\Z", previous) and SECRET_FLAG.search(previous) and not re.match(r"^--?[A-Za-z]", arg):
             out.append(secrets.take(label, previous.lstrip("-"), arg))
         else:
-            out.append(arg)
+            out.append(secrets.inside(label, arg))
     return out
 
 
@@ -404,9 +467,17 @@ def _volumes(container, base, notes, named):
         else:
             named.add(source)
         out.append(":".join([source, target] + ([",".join(options)] if options else [])))
-    listed = {str(item).split(":")[1] for item in _d(container, "HostConfig", "Binds") or [] if ":" in str(item)}
+    listed = {posixpath.normpath(str(item).split(":")[1]) for item in _d(container, "HostConfig", "Binds") or [] if ":" in str(item)}
     for mount in _d(container, "Mounts") or []:
-        if mount.get("Type") != "volume" or mount.get("Destination") in listed:
+        target = str(mount.get("Destination") or "")
+        if posixpath.normpath(target) in listed:
+            continue
+        # Folders given with --mount, or compose's long form, are only here and not in Binds.
+        if mount.get("Type") == "bind" and mount.get("Source"):
+            if mount["Source"].endswith("docker.sock"):
+                notes.append({"code": "docker_socket", "path": mount["Source"]})
+            out.append("%s:%s%s" % (_relative(mount["Source"], base), target, "" if mount.get("RW", True) else ":ro"))
+        if mount.get("Type") != "volume":
             continue
         name = str(mount.get("Name") or "")
         if ANONYMOUS_VOLUME.match(name):
@@ -426,7 +497,7 @@ def _networks(container, service, names, together, notes, used):
         target = mode.split(":", 1)[1]
         name = names.get(target) or names.get(target[:12]) or target[:12]
         if name in together:
-            service["network_mode"] = "service:" + service_key(name)
+            service["network_mode"] = "service:" + together[name]
         else:
             service["network_mode"] = "container:" + name
             notes.append({"code": "container_network", "name": name})
@@ -446,6 +517,9 @@ def _networks(container, service, names, together, notes, used):
             address = ((value or {}).get("IPAMConfig") or {}).get("IPv4Address")
             if address:
                 entry["ipv4_address"] = address
+            address6 = ((value or {}).get("IPAMConfig") or {}).get("IPv6Address")
+            if address6:
+                entry["ipv6_address"] = address6
             aliases = _aliases(container, value)
             if aliases:
                 entry["aliases"] = aliases
@@ -460,13 +534,13 @@ def _aliases(container, value):
     return [item for item in (value or {}).get("Aliases") or [] if item not in skip]
 
 
-def _healthcheck(check):
+def _healthcheck(check, secrets):
     if not check or not check.get("Test"):
         return None
     test = list(check["Test"])
     if test == ["NONE"]:
         return {"disable": True}
-    out = {"test": test}
+    out = {"test": _command(test, secrets, "healthcheck")}
     for source, target in (("Interval", "interval"), ("Timeout", "timeout"), ("StartPeriod", "start_period"), ("StartInterval", "start_interval")):
         if check.get(source):
             out[target] = duration(check[source])
@@ -475,13 +549,17 @@ def _healthcheck(check):
     return out
 
 
-def service_for(container, image, options, names, together, named, used):
-    """Returns (service, notes, secrets) for one container."""
+def service_for(container, image, options, names, together, named, used, own=None, values=None):
+    """Returns (service, notes, secrets) for one container. own: its service key. values: the .env shared with others."""
     name = container_name(container)
+    own = own or service_key(name)
     notes = []
-    secrets = Secrets(options.get("hide_secrets", True), (service_key(name) + "_") if options.get("combined") else "")
+    secrets = Secrets(options.get("hide_secrets", True), (own + "_") if options.get("combined") else "", values)
     config = _d(container, "Config") or {}
     host = _d(container, "HostConfig") or {}
+    # Docker refuses a hostname, ports or DNS on a container that uses another one's network.
+    shares = str(host.get("NetworkMode") or "").startswith("container:")
+    own_network = not shares and host.get("NetworkMode") != "host"
     service = {}
 
     ref = image_ref(container)
@@ -491,7 +569,7 @@ def service_for(container, image, options, names, together, named, used):
     service["container_name"] = name
     short_id = str(_d(container, "Id") or container.get("id") or "")[:12]
     hostname = config.get("Hostname")
-    if hostname and hostname != short_id and host.get("NetworkMode") != "host":
+    if hostname and hostname != short_id and own_network:
         service["hostname"] = hostname
 
     image_entry = list((image or {}).get("entrypoint") or [])
@@ -515,17 +593,18 @@ def service_for(container, image, options, names, together, named, used):
     if restart_policy(container):
         service["restart"] = restart_policy(container)
 
-    if host.get("NetworkMode") != "host":
+    if own_network:
         ports = _ports(container)
         if ports:
             service["ports"] = ports
     base = None
     if options.get("relative") and valid_folder(options.get("folder", "")):
-        base = options["folder"] if options.get("combined") else options["folder"] + "/" + service_key(name)
+        base = options["folder"] if options.get("combined") else options["folder"] + "/" + own
     volumes = _volumes(container, base, notes, named)
     if volumes:
         service["volumes"] = volumes
-    tmpfs = host.get("Tmpfs") or {}
+    tmpfs = dict({mount["Destination"]: "" for mount in _d(container, "Mounts") or [] if mount.get("Type") == "tmpfs" and mount.get("Destination")},
+                 **(host.get("Tmpfs") or {}))
     if tmpfs:
         service["tmpfs"] = [path + (":" + opts if opts else "") for path, opts in sorted(tmpfs.items())]
 
@@ -534,13 +613,13 @@ def service_for(container, image, options, names, together, named, used):
         service["environment"] = environment
 
     _networks(container, service, names, together, notes, used)
-    if host.get("Links"):
+    if host.get("Links") and not shares:
         service["links"] = [_link(item) for item in host["Links"]]
-    if host.get("Dns"):
+    if host.get("Dns") and not shares:
         service["dns"] = list(host["Dns"])
-    if host.get("DnsSearch"):
+    if host.get("DnsSearch") and not shares:
         service["dns_search"] = list(host["DnsSearch"])
-    if host.get("ExtraHosts"):
+    if host.get("ExtraHosts") and not shares:
         service["extra_hosts"] = list(host["ExtraHosts"])
 
     devices = []
@@ -581,9 +660,9 @@ def service_for(container, image, options, names, together, named, used):
         service["memswap_limit"] = size(swap)
     if host.get("MemoryReservation"):
         service["mem_reservation"] = size(host["MemoryReservation"])
-    shares = host.get("CpuShares") or 0
-    if shares and shares != 1024:
-        service["cpu_shares"] = shares
+    cpu = host.get("CpuShares") or 0
+    if cpu and cpu != 1024:
+        service["cpu_shares"] = cpu
     if host.get("CpusetCpus"):
         service["cpuset"] = host["CpusetCpus"]
     if host.get("NanoCpus"):
@@ -595,9 +674,11 @@ def service_for(container, image, options, names, together, named, used):
     if log.get("Type") and log["Type"] not in DSM_LOG_DRIVERS and (log["Type"] != "json-file" or log.get("Config")):
         service["logging"] = {"driver": log["Type"]}
         if log.get("Config"):
-            service["logging"]["options"] = dict(log["Config"])
+            service["logging"]["options"] = {
+                item: secrets.take("logging", item, value) if SECRET_NAME.search(item) or is_secret_value(value) else value
+                for item, value in log["Config"].items()}
 
-    check = _healthcheck(config.get("Healthcheck"))
+    check = _healthcheck(config.get("Healthcheck"), secrets)
     if check:
         service["healthcheck"] = check
 
@@ -605,7 +686,7 @@ def service_for(container, image, options, names, together, named, used):
     for name_, value in sorted((config.get("Labels") or {}).items()):
         if DROPPED_LABELS.match(name_):
             continue
-        labels[name_] = secrets.take("label", name_, value) if SECRET_NAME.search(name_) else value
+        labels[name_] = secrets.take("label", name_, value) if SECRET_NAME.search(name_) or is_secret_value(value) else value
     if labels:
         service["labels"] = labels
 
@@ -648,7 +729,8 @@ def _fill(template, values):
     text = str(template)
     for name, value in values.items():
         text = text.replace("{" + name + "}", str(value))
-    return text
+    # These lines are comments: a line end in a label or a name would turn the rest into settings.
+    return CONTROL.sub(" ", text)
 
 
 def _note_lines(notes, texts):
@@ -668,7 +750,7 @@ def _note_lines(notes, texts):
 def env_file(values, texts):
     if not values:
         return ""
-    lines = ["# " + (texts.get("envHeader") or "Secrets for docker-compose.yml. Keep this file private.")]
+    lines = ["# " + _fill(texts.get("envHeader") or "Secrets for docker-compose.yml. Keep this file private.", {})]
     for name, value in values.items():
         lines.append("%s=%s" % (name, _env_value(value)))
     return "\n".join(lines) + "\n"
@@ -679,7 +761,8 @@ def _env_value(value):
         return ""
     if re.fullmatch(r"[A-Za-z0-9_./:@+-]+", value):
         return value
-    if "'" not in value:
+    # A backslash at the end would escape the closing quote.
+    if "'" not in value and not value.endswith("\\"):
         return "'%s'" % value
     return '"%s"' % value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
 
@@ -704,32 +787,33 @@ def compose(payload):
             names[ident] = names[ident[:12]] = container_name(container)
     combined = bool(options.get("combined")) and len(containers) > 1
     options = dict(options, combined=combined)
-    together = {container_name(item) for item in containers} if combined else set()
+    keys = service_keys(containers)
+    together = keys if combined else {}
+    shared = {} if combined else None
 
     built = []
     for container in containers:
         named, used = set(), set()
-        service, notes, secrets = service_for(container, images.get(image_ref(container)), options, names, together, named, used)
+        service, notes, secrets = service_for(container, images.get(image_ref(container)), options, names, together, named, used, keys[container_name(container)], shared)
         built.append((container, service, notes, secrets, named, used))
 
     files = []
     if combined:
-        services, notes, values, found, named, used = {}, [], {}, [], set(), set()
+        services, notes, found, named, used = {}, [], [], set(), set()
         for container, service, own_notes, secrets, own_named, own_used in built:
-            services[service_key(container_name(container))] = service
+            services[keys[container_name(container)]] = service
             notes.extend(own_notes)
-            values.update(secrets.values)
             found.extend(dict(item, container=container_name(container)) for item in secrets.found)
             named |= own_named
             used |= own_used
-        files.append(_file("docker-compose", services, notes, values, found, named, used, networks, texts, include_values, True,
+        files.append(_file("docker-compose", services, notes, shared, found, named, used, networks, texts, include_values, True,
                            {"version": ver, "what": _fill(texts.get("headerMany") or "{n} containers", {"n": len(built)}), "date": date}))
     else:
         for container, service, notes, secrets, named, used in built:
             name = container_name(container)
             if used:
                 notes.extend({"code": "network_external", "name": item} for item in sorted(used))
-            files.append(_file(service_key(name), {service_key(name): service}, notes, secrets.values, secrets.found, named, used,
+            files.append(_file(keys[name], {keys[name]: service}, notes, secrets.values, secrets.found, named, used,
                                networks, texts, include_values, False, {"version": ver, "what": name, "date": date}, name))
     return {"files": files}
 
@@ -766,12 +850,12 @@ def make_zip(payload):
             parts = [part for part in path.split("/") if part]
             if not parts or any(part in (".", "..") for part in parts) or "\\" in path:
                 raise ApiError("bad_request")
-            data = str(item.get("text", "")).encode("utf-8")
+            data = str(item.get("text", "")).encode("utf-8", "replace")
             total += len(data)
             if total > MAX_ZIP_BYTES:
                 raise ApiError("too_large")
             info = zipfile.ZipInfo("/".join(parts), date_time=(2026, 1, 1, 0, 0, 0))
-            info.external_attr = 0o644 << 16
+            info.external_attr = (0o600 if parts[-1].startswith(".env") else 0o644) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, data)
     return {"zip": base64.b64encode(buffer.getvalue()).decode("ascii")}

@@ -26,6 +26,8 @@
   let dockerState = "loading";
   let preview = null;
   let saving = null;
+  let previewRun = 0;
+  let settingsQueue = Promise.resolve();
   let fsRun = 0;
   let statusTimer = null;
   let diagnostics = [];
@@ -317,6 +319,11 @@
     return containers.filter((item) => selected.has(item.name));
   }
 
+  // "One file for all" stays chosen while its switch is hidden, but with one container there is nothing to join.
+  function together() {
+    return mode === "one" && selected.size > 1;
+  }
+
   /* Building files: the NAS turns the containers into compose text; the page only shows and moves it. */
 
   async function build(list, options) {
@@ -325,7 +332,7 @@
     return (await api("compose", {
       containers: list, images: used, networks: networks, names: names, texts: fileTexts(),
       date: new Date().toISOString().slice(0, 10), version: state.version || VERSION,
-      options: Object.assign({ hide_secrets: state.settings.hide_secrets !== false, include_values: state.settings.hide_secrets !== false && !!state.settings.include_values, relative: !!state.settings.relative, folder: state.settings.folder, combined: mode === "one" }, options || {}),
+      options: Object.assign({ hide_secrets: state.settings.hide_secrets !== false, include_values: state.settings.hide_secrets !== false && !!state.settings.include_values, relative: !!state.settings.relative, folder: state.settings.folder, combined: together() }, options || {}),
     })).files;
   }
 
@@ -333,7 +340,7 @@
   function filesToWrite(files) {
     const out = [];
     files.forEach((file) => {
-      const folder = files.length > 1 || mode === "each" ? file.name + "/" : "";
+      const folder = !together() ? file.name + "/" : "";
       out.push({ path: folder + "docker-compose.yml", text: file.compose });
       if (file.env) out.push({ path: folder + ".env", text: file.env });
     });
@@ -351,14 +358,14 @@
     try {
       const date = new Date().toISOString().slice(0, 10);
       if (files.length === 1 && !files[0].env) {
-        const name = mode === "one" ? "docker-compose.yml" : files[0].name + "-docker-compose.yml";
+        const name = together() ? "docker-compose.yml" : files[0].name + "-docker-compose.yml";
         saveBlob(new Blob([files[0].compose], { type: "text/yaml" }), name);
       } else {
         const data = await api("zip", { files: filesToWrite(files) });
         const bytes = Uint8Array.from(atob(data.zip), (c) => c.charCodeAt(0));
         saveBlob(new Blob([bytes], { type: "application/zip" }), "perestroika-" + date + ".zip");
         // Say why a zip came down when only one compose file was asked for.
-        if (files.length === 1 || mode === "one") { showStatus(t("status.downloadedZip")); return; }
+        if (files.length === 1) { showStatus(t("status.downloadedZip")); return; }
       }
       showStatus(t("status.downloaded"));
     } catch (error) {
@@ -378,15 +385,29 @@
     await refreshPreview();
   }
 
+  // Until the new files are here nothing can be copied, downloaded or saved: the old ones may still show what was just hidden.
+  function previewReady(ready) {
+    ["preview-copy", "preview-download", "preview-save"].forEach((id) => { $(id).disabled = !ready; });
+  }
+
   async function refreshPreview() {
+    const run = ++previewRun;
+    previewReady(false);
+    preview.files = [];
     $("code").textContent = t("list.loading");
+    $("env-box").hidden = true;
     $("opt-values-line").hidden = !preview.hide;
+    let files;
     try {
-      preview.files = await build(chosen(), { hide_secrets: preview.hide, include_values: preview.values, relative: preview.relative });
+      files = await build(chosen(), { hide_secrets: preview.hide, include_values: preview.values, relative: preview.relative });
     } catch (error) {
-      $("code").textContent = errorText(error);
+      if (run === previewRun) $("code").textContent = errorText(error);
       return;
     }
+    // A later change of the options has its own answer on the way.
+    if (run !== previewRun) return;
+    preview.files = files;
+    previewReady(true);
     if (preview.index >= preview.files.length) preview.index = 0;
     const select = $("preview-file");
     select.hidden = preview.files.length < 2;
@@ -398,7 +419,7 @@
   async function showPreviewFile() {
     const file = preview.files[preview.index];
     if (!file) return;
-    $("preview-title").textContent = preview.files.length > 1 || mode !== "one" ? file.name : t("preview.titleMany", { n: selected.size });
+    $("preview-title").textContent = !together() ? file.name : t("preview.titleMany", { n: selected.size });
     const fact = file.container ? facts[file.container] : null;
     const original = fact && fact.project && fact.project.files[0];
     $("preview-source").hidden = !original;
@@ -412,12 +433,14 @@
     $("preview-download").hidden = $("preview-save").hidden = showingOriginal;
     if (showingOriginal) {
       $("env-box").hidden = true;
-      if (preview.original[original] === undefined) {
+      const shown = preview;
+      if (shown.original[original] === undefined) {
         $("code").textContent = t("list.loading");
-        preview.original[original] = await readNasFile(original);
+        shown.original[original] = await readNasFile(original);
       }
-      if (preview.source !== source) return;
-      const text = preview.original[original];
+      // Another file, another tab or a new preview was opened meanwhile.
+      if (preview !== shown || shown.source !== source || shown.files[shown.index] !== file) return;
+      const text = shown.original[original];
       if (text === null) $("code").textContent = t("preview.originalFailed", { file: original });
       else if (source === "original") paintYaml($("code"), text);
       else paintDiff($("code"), text, file.compose, fact.project.service || file.container);
@@ -518,9 +541,9 @@
 
   // options: what the preview showed (secrets, relative paths); empty means the settings.
   function openFolderPicker(purpose, options) {
-    saving = { purpose: purpose, options: options || {}, folder: state.settings.folder || "", files: null, conflicts: [], busy: false, cancelled: false };
+    saving = { purpose: purpose, options: options || {}, folder: state.settings.folder || "", files: null, conflicts: [], existing: new Map(), answers: new Map(), written: new Set(), busy: false, cancelled: false };
     $("save-title").textContent = purpose === "default" ? t("save.chooseTitle") : t("save.title");
-    $("save-text").textContent = purpose === "default" ? t("save.chooseText") : t(mode === "one" && selected.size > 1 ? "save.textOne" : "save.textEach");
+    $("save-text").textContent = purpose === "default" ? t("save.chooseText") : t(together() ? "save.textOne" : "save.textEach");
     $("save-here").textContent = purpose === "default" ? t("save.useFolder") : t("save.here");
     $("conflict").hidden = true;
     $("save-sheet").classList.remove("asking");
@@ -542,6 +565,8 @@
   }
 
   async function listFolder(path) {
+    // The folder stays put while files are being written to it.
+    if (saving.busy) return;
     const run = ++fsRun;
     saving.folder = path;
     $("save-here").disabled = !path;
@@ -585,43 +610,56 @@
     }
   }
 
-  function placeOf(file) {
+  function placeOf(job, file) {
     const slash = file.path.lastIndexOf("/");
-    return { folder: saving.folder + (slash > 0 ? "/" + file.path.slice(0, slash) : ""), name: file.path.slice(slash + 1) };
+    return { folder: job.folder + (slash > 0 ? "/" + file.path.slice(0, slash) : ""), name: file.path.slice(slash + 1) };
   }
 
+  // Each save works on its own job: closing the window and opening it again starts another one, and the old one still stops.
   async function saveHere() {
-    if (!saving.folder) return;
-    if (saving.purpose === "default") {
-      await saveSettings({ folder: saving.folder });
+    const job = saving;
+    if (!job.folder || job.busy) return;
+    if (job.purpose === "default") {
+      await saveSettings({ folder: job.folder });
       $("save-sheet").close();
       return;
     }
     $("save-here").disabled = true;
+    job.busy = true;
     try {
       // Built again for this folder, so relative paths point the right way.
-      const files = await build(chosen(), Object.assign({}, saving.options, { folder: saving.folder }));
-      saving.files = filesToWrite(files);
-      saving.busy = true;
-      saving.cancelled = false;
-      await checkAndWrite();
+      const files = await build(chosen(), Object.assign({}, job.options, { folder: job.folder }));
+      if (job.cancelled) return;
+      job.files = filesToWrite(files);
+      // A second try after a failed file starts over; what is already there comes up in the list.
+      [job.existing, job.answers, job.written].forEach((kept) => kept.clear());
+      await checkAndWrite(job);
     } catch (error) {
+      job.busy = false;
+      if (job.cancelled) return;
       $("save-progress").textContent = errorText(error);
       $("save-here").disabled = false;
     }
   }
 
-  // First without overwriting; files that exist are listed, then replaced or written next to the old ones.
   // Asks before anything is written: first look at what is already in the folders.
-  async function checkAndWrite() {
+  async function checkAndWrite(job) {
     $("save-progress").textContent = t("save.checking");
-    const folders = [...new Set(saving.files.map((file) => placeOf(file).folder))];
-    const existing = new Map();
-    await pool(folders, async (folder) => { existing.set(folder, await namesIn(folder)); });
-    if (saving.cancelled) return;
-    saving.conflicts = saving.files.filter((file) => { const place = placeOf(file); return existing.get(place.folder).has(place.name); });
-    if (saving.conflicts.length) showConflicts();
-    else await writeFiles("new");
+    const folders = [...new Set(job.files.map((file) => placeOf(job, file).folder))];
+    await pool(folders, async (folder) => { job.existing.set(folder, await namesIn(folder)); });
+    if (job.cancelled) return;
+    job.conflicts = job.files.filter((file) => { const place = placeOf(job, file); return job.existing.get(place.folder).has(place.name); });
+    if (job.conflicts.length) showConflicts();
+    else await writeFiles(job);
+  }
+
+  // docker-compose.yml → docker-compose.perestroika.yml, then .perestroika-2.yml when that is taken too.
+  function copyName(name, taken) {
+    for (let n = 1; ; n += 1) {
+      const mark = ".perestroika" + (n > 1 ? "-" + n : "");
+      const copy = name === ".env" ? name + mark : name.replace(/\.yml$/, mark + ".yml");
+      if (!taken.has(copy)) return copy;
+    }
   }
 
   // The files already there, each with a box: ticked ones are replaced, the rest get a copy next to them.
@@ -655,42 +693,57 @@
     $("conflict-replace").disabled = ticked === 0;
   }
 
-  // how: "new" writes only files that aren't there, "replace" overwrites them, "keep" writes copies next to them.
-  async function writeFiles(how) {
+  // The answer to the conflict list: ticked files are replaced, the others get a copy next to them.
+  function answerConflicts(how) {
+    const job = saving;
+    const ticked = new Set(how === "replace" ? tickedConflicts() : []);
+    job.conflicts.forEach((file) => job.answers.set(file, ticked.has(file) ? "replace" : "keep"));
+    writeFiles(job);
+  }
+
+  async function writeFiles(job) {
     $("conflict").hidden = true;
     $("save-sheet").classList.remove("asking");
     $("save-foot").hidden = false;
     $("save-here").disabled = true;
-    const clash = new Set(saving.conflicts);
-    const replace = new Set(how === "replace" ? tickedConflicts() : []);
-    let done = 0;
-    for (const file of saving.files) {
-      if (saving.cancelled) {
-        showStatus(t("save.stopped", { n: done, total: saving.files.length }), true);
+    const total = job.files.length;
+    for (const file of job.files) {
+      if (job.written.has(file)) continue;
+      if (job.cancelled) {
+        showStatus(t("save.stopped", { n: job.written.size, total: total }), true);
         return;
       }
-      $("save-progress").textContent = t("save.saving", { n: done + 1, total: saving.files.length });
-      const place = placeOf(file);
-      let name = place.name;
-      const copy = clash.has(file) && !replace.has(file);
-      if (copy) name = name === ".env" ? ".env.perestroika" : name.replace(/\.yml$/, ".perestroika.yml");
-      const result = await upload(place.folder, name, file.text, replace.has(file));
+      $("save-progress").textContent = t("save.saving", { n: job.written.size + 1, total: total });
+      const place = placeOf(job, file);
+      const taken = job.existing.get(place.folder);
+      const answer = job.answers.get(file);
+      let name;
+      let result;
+      do {
+        name = answer === "keep" ? copyName(place.name, taken) : place.name;
+        result = await upload(place.folder, name, file.text, answer === "replace").catch(() => "failed");
+        taken.add(name);
+      } while (result === "exists" && answer === "keep" && !job.cancelled);
+      if (result === "ok") { job.written.add(file); continue; }
+      if (job.cancelled) {
+        showStatus(t("save.stopped", { n: job.written.size, total: total }), true);
+        return;
+      }
       if (result === "exists") {
         // Appeared after the check: ask again rather than skip it quietly.
-        saving.conflicts = [file];
+        job.conflicts = [file];
         showConflicts();
         return;
       }
-      if (result === "failed") {
-        $("save-progress").textContent = t("save.failed", { file: place.folder + "/" + name });
-        $("save-here").disabled = false;
-        return;
-      }
-      done += 1;
+      if (!answer) taken.delete(name);
+      job.busy = false;
+      $("save-progress").textContent = t("save.failed", { file: place.folder + "/" + name });
+      $("save-here").disabled = false;
+      return;
     }
-    saving.busy = false;
-    $("save-sheet").close();
-    showStatus(t("save.done", { folder: saving.folder }));
+    job.busy = false;
+    if (saving === job) $("save-sheet").close();
+    showStatus(t("save.done", { folder: job.folder }));
   }
 
   /* Screens */
@@ -719,7 +772,13 @@
     $("set-folder-text").textContent = state.settings.folder || "";
   }
 
-  async function saveSettings(change) {
+  // One at a time: with two on the way, the older answer could come last and undo the newer choice on screen.
+  function saveSettings(change) {
+    settingsQueue = settingsQueue.then(() => sendSettings(change));
+    return settingsQueue;
+  }
+
+  async function sendSettings(change) {
     try {
       state = await api("save_settings", { settings: change });
     } catch (error) {
@@ -797,12 +856,12 @@
     });
 
     $("save-here").addEventListener("click", saveHere);
-    $("conflict-replace").addEventListener("click", () => writeFiles("replace"));
+    $("conflict-replace").addEventListener("click", () => answerConflicts("replace"));
     $("conflict-all").addEventListener("change", () => {
       $("conflict-list").querySelectorAll("input").forEach((box) => { box.checked = $("conflict-all").checked; });
       countConflicts();
     });
-    $("conflict-keep").addEventListener("click", () => writeFiles("keep"));
+    $("conflict-keep").addEventListener("click", () => answerConflicts("keep"));
     // Closing the dialog (Cancel, ×, Esc) stops a save between two files.
     $("save-sheet").addEventListener("close", () => { if (saving && saving.busy) saving.cancelled = true; });
 
